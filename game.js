@@ -1,0 +1,871 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Elf Hockey: Milan and the elves against the Grinches. Every move is a maths question; a right
+// answer tilts the odds (it never blocks play). The shot ends with a tap or swipe at the net.
+// Date: 2026-12-15
+'use strict';
+
+// ---- Basics ---------------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.beat is CONFIG.beat.value
+const W = 1280, H = 720;
+const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", Verdana, sans-serif';
+const INK = '#1b1b2f';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
+let seed;
+/** mulberry32; every gameplay random call reads this, never Math.random. */
+function rng() {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function reseed() { seed = (Number(params.get('seed')) || CONFIG.seed) | 0; }
+reseed();
+const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
+const pickR = arr => arr[Math.floor(rng() * arr.length)];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+let vseed = 7; // looks only (confetti, praise words), so the gameplay sequence never depends on them
+const vrand = () => { vseed = (vseed * 1103515245 + 12345) & 0x7fffffff; return vseed / 0x7fffffff; };
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('elf-hockey-' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem('elf-hockey-' + k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
+};
+
+// ---- Screen ---------------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+if (!ctx.roundRect) ctx.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H), r = s * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener('resize', fit); fit();
+function text(s, x, y, size, c, align = 'center', bold = true) {
+  ctx.fillStyle = c; ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+/** Bold text with a dark outline: readable over ice, crowd and banners. */
+function textO(s, x, y, size, c, align = 'center', line = INK) {
+  ctx.font = `bold ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size / 7); ctx.strokeStyle = line;
+  ctx.strokeText(s, x, y); ctx.fillStyle = c; ctx.fillText(s, x, y);
+}
+function blob(fill, path, lw = 3) {
+  ctx.beginPath(); path(); ctx.fillStyle = fill; ctx.fill();
+  if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(); }
+}
+
+// ---- Full screen ----------------------------------------------------------------------------
+const fsAble = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function goFull() {
+  if (!fsAble || isFull()) return;
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const p = req.call(el, { navigationUI: 'hide' });
+  const lock = () => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); };
+  if (p && p.then) p.then(lock).catch(() => {}); else lock();
+}
+addEventListener('fullscreenchange', fit);
+
+// ---- Input: a short press is a tap, a longer drag is a swipe (logical coordinates) ----------
+const taps = [], swipes = [], keys = new Set();
+let drag = null;
+function toL(e) {
+  const b = canvas.getBoundingClientRect();
+  return { x: (e.clientX - b.left) / b.width * W, y: (e.clientY - b.top) / b.height * H };
+}
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); startAudio(); drag = { pts: [toL(e)] };
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* fine */ }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = toL(e), l = drag.pts[drag.pts.length - 1];
+  if (Math.hypot(p.x - l.x, p.y - l.y) > 3) drag.pts.push(p);
+});
+canvas.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const p = toL(e), d = drag; drag = null; d.pts.push(p);
+  const a = d.pts[0];
+  if (scene === 'start') { if (e.pointerType === 'touch') goFull(); begin(); return; } // inside the touch, so full screen is allowed
+  if (Math.hypot(p.x - a.x, p.y - a.y) < 40) taps.push(a); else swipes.push(d.pts);
+});
+canvas.addEventListener('pointercancel', () => { drag = null; });
+addEventListener('keydown', e => {
+  startAudio();
+  if (scene === 'start') { e.preventDefault(); begin(); return; }
+  if (!e.repeat) keys.add(e.code);
+  if (e.code === 'Space') e.preventDefault();
+});
+const pressed = c => keys.has(c);
+const inR = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+const inC = (c, p) => Math.hypot(p.x - c.x, p.y - c.y) <= c.r + 8;
+
+// ---- Sound ----------------------------------------------------------------------------------
+let audio = null, muted = store.get('muted', false);
+function startAudio() {
+  if (!audio) {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume; out.connect(ac.destination);
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
+    let n = 12345; // noise for the crowd and skates; sound only
+    for (let i = 0; i < d.length; i++) { n = (n * 1103515245 + 12345) & 0x7fffffff; d[i] = n / 0x3fffffff - 1; }
+    audio = { ac, out, noise: buf };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; store.set('muted', m); if (audio) audio.out.gain.value = m ? 0 : tune.volume; if (m && synth) synth.cancel(); }
+function tone(freq, dur, type = 'square', vol = 0.3, delay = 0, slide = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + delay, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+function noise(dur, vol, freq, delay = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + delay, s = audio.ac.createBufferSource(), f = audio.ac.createBiquadFilter(), g = audio.ac.createGain();
+  s.buffer = audio.noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.2);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f).connect(g).connect(audio.out); s.start(t); s.stop(t + dur);
+}
+const sfx = {
+  tap() { tone(700, 0.06, 'sine', 0.25); },
+  right() { tone(660, 0.12, 'triangle', 0.3); tone(990, 0.22, 'triangle', 0.3, 0.1); },
+  wrong() { tone(330, 0.18, 'sine', 0.25); tone(262, 0.3, 'sine', 0.22, 0.15); }, // soft, never a buzzer
+  whistle() { tone(2300, 0.12, 'square', 0.06); tone(2300, 0.3, 'square', 0.06, 0.16); },
+  stick() { noise(0.06, 0.5, 2500); tone(220, 0.06, 'square', 0.15); },
+  skate() { noise(0.35, 0.18, 5000); },
+  goal() { // a goal horn and the crowd
+    [[175, 0], [220, 0], [262, 0]].forEach(([f]) => tone(f, 1.1, 'sawtooth', 0.12));
+    noise(2.2, 0.5, 900); [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.2, 0.3 + i * 0.1));
+  },
+  save() { tone(140, 0.2, 'triangle', 0.5); noise(0.8, 0.25, 500, 0.05); },
+  them() { tone(392, 0.25, 'triangle', 0.2); tone(330, 0.25, 'triangle', 0.2, 0.2); tone(262, 0.4, 'triangle', 0.2, 0.4); },
+  win() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'square', 0.12, i * 0.13)); noise(2.5, 0.45, 900); },
+};
+
+// ---- The elves' tune (the same original 8-bit loop as Curve Kick) ---------------------------
+const TUNE = {
+  lead: [
+    [0, 67, 2], [2, 72, 2], [4, 76, 2], [6, 79, 2], [8, 76, 2], [10, 72, 2], [12, 74, 4],
+    [16, 77, 2], [18, 81, 2], [20, 77, 2], [22, 72, 2], [24, 69, 4], [28, 96, 1, 100], [29, 100, 1, 103], [30, 103, 2, 108],
+    [32, 79, 2], [34, 83, 2], [36, 86, 2], [38, 83, 2], [40, 79, 2], [42, 81, 2], [44, 83, 4],
+    [48, 84, 3], [51, 79, 1], [52, 76, 2], [54, 72, 2], [56, 67, 2], [58, 72, 2], [60, 96, 1, 100], [61, 100, 1, 103], [62, 108, 2, 112],
+  ],
+  bass: [36, 43, 36, 43, 41, 48, 41, 48, 43, 50, 43, 50, 36, 43, 36, 43],
+};
+let music = null;
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function startMusic() {
+  if (!audio || music) return;
+  const ac = audio.ac, bus = ac.createGain();
+  bus.gain.value = tune.musicVolume; bus.connect(audio.out);
+  const n = 32, re = new Float32Array(n), im = new Float32Array(n);
+  for (let i = 1; i < n; i++) re[i] = (2 / (i * Math.PI)) * Math.sin(i * Math.PI * 0.25) * 2;
+  music = { ac, bus, pulse: ac.createPeriodicWave(re, im), step: 0, next: ac.currentTime + 0.08 };
+  music.timer = setInterval(scheduleMusic, 25);
+}
+function musicNote(t, freq, dur, wave, vol, slideTo) {
+  const m = music, o = m.ac.createOscillator(), g = m.ac.createGain();
+  if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(m.bus); o.start(t); o.stop(t + dur + 0.02);
+}
+function musicDrum(t, kind) {
+  const m = music;
+  if (kind === 'kick') { musicNote(t, 150, 0.12, 'sine', 0.9, 45); return; }
+  const s = m.ac.createBufferSource(), f = m.ac.createBiquadFilter(), g = m.ac.createGain();
+  s.buffer = audio.noise; f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7000 : 1800;
+  const dur = kind === 'hat' ? 0.04 : 0.12, vol = kind === 'hat' ? 0.25 : 0.5;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f).connect(g).connect(m.bus); s.start(t, (t * 7.3) % 1.5); s.stop(t + dur);
+}
+function scheduleMusic() {
+  const m = music; if (!m) return;
+  const sp = 60 / tune.musicTempo / 4;
+  while (m.next < m.ac.currentTime + 0.15) {
+    const s = m.step % 64, t = m.next;
+    for (const [at, note, len, slide] of TUNE.lead) if (at === s) musicNote(t, midiHz(note), len * sp * 0.92, m.pulse, slide ? 0.16 : 0.22, slide ? midiHz(slide) : 0);
+    if (s % 4 === 0) musicNote(t, midiHz(TUNE.bass[s / 4]), sp * 3.6, 'triangle', 0.55);
+    if (s % 8 === 0) musicDrum(t, 'kick');
+    if (s % 8 === 4) musicDrum(t, 'snare');
+    if (s % 2 === 1) musicDrum(t, 'hat');
+    m.next += sp; m.step++;
+  }
+}
+
+// ---- Voice: questions are always written; read aloud when Voice is on -----------------------
+const synth = window.speechSynthesis || null;
+let voiceOn = store.get('voice', true), voice = null;
+function pickVoice() {
+  if (!synth) return;
+  const vs = synth.getVoices();
+  voice = vs.find(v => /^en[-_]US/i.test(v.lang) && /samantha|aria|jenny|google us|female/i.test(v.name))
+    || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+}
+if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice); }
+function duck(on) { if (music) music.bus.gain.setTargetAtTime(tune.musicVolume * (on ? tune.musicDuck : 1), music.ac.currentTime, 0.08); }
+/** Reads a line aloud when Voice is on (or when asked with force, from the speaker button). */
+function say(line, force = false) {
+  if (!synth || muted || (!voiceOn && !force)) return;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(line);
+  u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 0.85; u.pitch = 1.1;
+  u.onend = u.onerror = () => duck(false);
+  duck(true); synth.speak(u);
+}
+
+// ---- Maths: 15 steps of difficulty, 3 per level --------------------------------------------
+const LEVELS = [
+  { name: 'Rookie', ex: 'count' }, { name: 'Junior', ex: '3 + 4' }, { name: 'Pro', ex: '13 − 6' },
+  { name: 'Star', ex: '7 + ? = 10' }, { name: 'Legend', ex: '5 × 3' },
+];
+const Q = (text, line, ans, extra) => Object.assign({ text, line, ans }, extra || {});
+const add = (a, b) => Q(`${a} + ${b} = ?`, `${a} plus ${b}`, a + b);
+const sub = (a, b) => Q(`${a} − ${b} = ?`, `${a} minus ${b}`, a - b);
+const mul = (a, b) => Q(`${a} × ${b} = ?`, `${a} times ${b}`, a * b);
+const TIERS = [
+  () => { const n = ri(1, 5); return Q('How many pucks?', 'How many pucks?', n, { count: n }); },
+  () => { const n = ri(3, 10); return Q('How many pucks?', 'How many pucks?', n, { count: n }); },
+  () => { const n = ri(1, 19); return Q(`What comes after ${n}?`, `What number comes after ${n}?`, n + 1); },
+  () => { const a = ri(1, 4); return add(a, ri(1, 5 - a)); },
+  () => { const a = ri(1, 9); return add(a, ri(1, 10 - a)); },
+  () => { const a = ri(3, 10); return sub(a, ri(1, a - 1)); },
+  () => { const a = ri(2, 9); return add(a, ri(2, 12 - a)); },
+  () => { const a = ri(5, 15); return add(a, ri(2, 20 - a)); },
+  () => { const a = ri(11, 20); return sub(a, ri(2, 10)); },
+  () => { const a = ri(2, 10); return add(a, a); },
+  () => { const t = rng() < 0.5 ? 10 : 20, a = t === 10 ? ri(1, 9) : ri(6, 19); return Q(`${a} + ? = ${t}`, `${a} plus what makes ${t}?`, t - a); },
+  () => {
+    if (rng() < 0.5) { const a = ri(2, 12), c = ri(a + 2, 20); return Q(`${a} + ? = ${c}`, `${a} plus what makes ${c}?`, c - a); }
+    const c = ri(8, 20), d = ri(1, c - 2); return Q(`${c} − ? = ${d}`, `${c} minus what makes ${d}?`, c - d);
+  },
+  () => mul(ri(1, 10), pickR([2, 10])),
+  () => mul(ri(1, 10), 5),
+  () => mul(ri(2, 10), pickR([2, 3, 5, 10])),
+];
+/** Four choices: the answer plus near misses (never below min), in a random order. */
+function choicesFor(ans, min) {
+  const close = [], far = [];
+  for (const o of [-1, 1, -2, 2]) if (ans + o >= min) close.push(ans + o);
+  for (const o of [-3, 3, 10, -10]) if (ans + o >= min) far.push(ans + o);
+  const out = [ans];
+  for (const v of shuffle(close).concat(shuffle(far))) if (out.length < 4 && !out.includes(v)) out.push(v);
+  for (let k = ans + 4; out.length < 4; k++) if (!out.includes(k)) out.push(k);
+  return shuffle(out);
+}
+/** A question for this move: chosen level, the move's difficulty (0-2), and the auto-adjust. */
+function makeQuestion(lvl, moveTier, adj) {
+  const idx = clamp(lvl * 3 + moveTier + adj, 0, TIERS.length - 1);
+  const q = TIERS[idx]();
+  q.choices = choicesFor(q.ans, idx <= 2 ? 1 : 0); q.idx = idx;
+  return q;
+}
+
+// ---- The rink (seen from above, players stand on it) ----------------------------------------
+const RINK = { x: 60, y: 180, w: 1160, h: 368, cy: 364 };
+const NET_US = 150, NET_THEM = 1130;
+const KITS = {
+  milan: { jersey: '#ffd600', dark: '#c79a00', num: '14', numC: '#111', pants: '#222', head: 'kid' },
+  pedro: { jersey: '#2e9e44', dark: '#1b6b2c', num: 'P', numC: '#fff', pants: '#1b4d23', head: 'elf', hat: '#2e9e44', hatDark: '#1b6b2c' },
+  rodrigo: { jersey: '#e53935', dark: '#a41f1c', num: 'R', numC: '#fff', pants: '#6d1210', head: 'elf', hat: '#e53935', hatDark: '#a41f1c', goalie: true },
+  grinch: { jersey: '#7b2cbf', dark: '#4a148c', num: 'G', numC: '#c6ff5e', pants: '#2b0b4d', head: 'grinch' },
+  grinchG: { jersey: '#7b2cbf', dark: '#4a148c', num: 'G', numC: '#c6ff5e', pants: '#2b0b4d', head: 'grinch', goalie: true },
+};
+function makeActors() {
+  const a = (kit, face) => ({ kit: KITS[kit], x: 0, y: 0, face, from: null, to: null });
+  return { milan: a('milan', 1), pedro: a('pedro', 1), rod: a('rodrigo', 1), g1: a('grinch', -1), g2: a('grinch', -1), gg: a('grinchG', -1) };
+}
+
+function drawRink() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0e1a3a'); g.addColorStop(1, '#1f3466'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  drawSnow();
+  const { x, y, w, h, cy } = RINK;
+  blob('#16213e', () => ctx.roundRect(x - 12, y - 12, w + 24, h + 24, 130), 0); // boards
+  blob('#ffd54f', () => ctx.roundRect(x - 5, y - 5, w + 10, h + 10, 124), 0);
+  blob('#eef7ff', () => ctx.roundRect(x, y, w, h, 120), 0);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 120); ctx.clip();
+  ctx.fillStyle = 'rgba(180,215,245,0.35)'; for (let i = 0; i < 9; i++) ctx.fillRect(x, y + 20 + i * 40, w, 2); // ice scratches
+  ctx.fillStyle = '#d32f2f'; ctx.fillRect(638, y, 5, h); // center line
+  ctx.fillStyle = '#1e5fbf'; ctx.fillRect(470, y, 9, h); ctx.fillRect(801, y, 9, h); // blue lines
+  ctx.fillStyle = '#d32f2f'; ctx.fillRect(NET_US - 2, y, 3, h); ctx.fillRect(NET_THEM - 1, y, 3, h); // goal lines
+  ctx.lineWidth = 4; ctx.strokeStyle = '#1e5fbf'; ctx.beginPath(); ctx.arc(640, cy, 70, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#1e5fbf'; ctx.beginPath(); ctx.arc(640, cy, 7, 0, 7); ctx.fill();
+  for (const [fx, fy] of [[300, 270], [300, 458], [980, 270], [980, 458]]) {
+    ctx.strokeStyle = 'rgba(211,47,47,0.7)'; ctx.beginPath(); ctx.arc(fx, fy, 44, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#d32f2f'; ctx.beginPath(); ctx.arc(fx, fy, 7, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(100,170,240,0.45)'; // creases
+  ctx.beginPath(); ctx.arc(NET_US, cy, 58, -Math.PI / 2, Math.PI / 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(NET_THEM, cy, 58, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+  // center logo: a puck with "14"
+  ctx.globalAlpha = 0.18; textO('ELF HOCKEY', 640, cy, 30, '#1e5fbf', 'center', '#eef7ff'); ctx.globalAlpha = 1;
+  ctx.restore();
+  drawNetTop(NET_US, -1); drawNetTop(NET_THEM, 1);
+}
+/** A net seen from above; dir -1 has its back to the left boards. */
+function drawNetTop(nx, dir) {
+  const cy = RINK.cy, back = nx + dir * 34;
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(Math.min(nx, back), cy - 36, 34, 72);
+  ctx.strokeStyle = 'rgba(120,120,140,0.6)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(Math.min(nx, back), cy - 36 + i * 12); ctx.lineTo(Math.max(nx, back), cy - 36 + i * 12); ctx.stroke(); }
+  ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(nx, cy - 36); ctx.lineTo(back, cy - 36); ctx.lineTo(back, cy + 36); ctx.lineTo(nx, cy + 36); ctx.stroke();
+}
+function drawSnow() {
+  const t = clock.now();
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 60; i++) {
+    const sp = 18 + (i * 37) % 30, x = ((i * 193.7) + Math.sin(t * 0.8 + i) * 18 + t * 6) % W;
+    const y = ((i * 97.3) + t * sp) % (H + 20) - 10;
+    ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3), 0, 7); ctx.fill();
+  }
+}
+
+// ---- People ---------------------------------------------------------------------------------
+/** A head: 'kid' (Milan's helmet), 'elf' (pointy hat) or 'grinch' (grumpy and furry). */
+function drawHead(kind, x, y, s, kit, opt = {}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  const face = opt.face || 1;
+  if (kind === 'grinch') {
+    ctx.fillStyle = '#5a8f29';
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (1.1 + i * 0.13); ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.15) * 15, Math.sin(a - 0.15) * 15); ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23); ctx.lineTo(Math.cos(a + 0.15) * 15, Math.sin(a + 0.15) * 15); ctx.fill(); }
+    blob('#8bc34a', () => ctx.arc(0, 0, 16, 0, 7));
+    ctx.fillStyle = '#fff59d'; ctx.beginPath(); ctx.ellipse(-6, 1, 4.5, 3.5, 0, 0, 7); ctx.ellipse(6, 1, 4.5, 3.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-6 + face, 2, 2, 0, 7); ctx.arc(6 + face, 2, 2, 0, 7); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-12, -7); ctx.lineTo(-3, -2); ctx.moveTo(12, -7); ctx.lineTo(3, -2); ctx.stroke(); // cross brows
+    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 14, 6, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke(); // frown
+    ctx.fillStyle = '#4e7a22'; ctx.beginPath(); ctx.arc(0, 6, 2.2, 0, 7); ctx.fill();
+  } else {
+    if (kind === 'elf') {
+      for (const d of [-1, 1]) blob('#f2c7a5', () => { ctx.moveTo(d * 12, -4); ctx.lineTo(d * 25, -12); ctx.lineTo(d * 13, 5); ctx.closePath(); }, 2.5);
+    }
+    blob('#f2c7a5', () => ctx.arc(0, 0, 15, 0, 7));
+    ctx.fillStyle = 'rgba(255,110,110,0.5)'; ctx.beginPath(); ctx.arc(-9, 6, 3.5, 0, 7); ctx.arc(9, 6, 3.5, 0, 7); ctx.fill();
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-5 + face, 0, 2.5, 0, 7); ctx.arc(5 + face, 0, 2.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, 4, 6, 0.25, Math.PI - 0.25); ctx.stroke();
+    if (kind === 'kid') {
+      blob('#111', () => { ctx.arc(0, -1, 16.5, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); }, 2);
+      ctx.fillStyle = '#ffd600'; ctx.fillRect(-2, -17, 4, 14);
+    } else {
+      blob(kit.hat, () => { ctx.moveTo(-16, -7); ctx.quadraticCurveTo(-4, -30, face * 26, -40); ctx.quadraticCurveTo(10, -20, 16, -7); ctx.closePath(); }, 2.5);
+      blob(kit.hatDark, () => ctx.roundRect(-17, -11, 34, 7, 3), 2);
+      blob('#fff', () => ctx.arc(face * 26, -40, 5, 0, 7), 2);
+    }
+  }
+  if (opt.mask) { // goalie cage
+    ctx.strokeStyle = 'rgba(60,60,70,0.85)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); for (const yy of [3, 9]) { ctx.moveTo(-11, yy); ctx.lineTo(11, yy); } for (const xx of [-5, 0, 5]) { ctx.moveTo(xx, -2); ctx.lineTo(xx, 13); } ctx.stroke();
+  }
+  ctx.restore();
+}
+/** A player standing on the ice; (x, y) is between the skates. */
+function drawPlayer(p, s = 1, opt = {}) {
+  const k = p.kit, f = p.face, goalie = !!k.goalie;
+  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(0, 2, goalie ? 34 : 26, 7, 0, 0, 7); ctx.fill();
+  // stick, behind the body
+  ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(f * 6, -46); ctx.lineTo(f * 30, -4); ctx.stroke();
+  blob('#222', () => ctx.roundRect(f > 0 ? 26 : -44, -7, 18, 7, 3), 2);
+  blob('#444', () => ctx.roundRect(-17, -9, 15, 8, 3), 2); blob('#444', () => ctx.roundRect(2, -9, 15, 8, 3), 2); // skates
+  ctx.fillStyle = '#cfd8dc'; ctx.fillRect(-18, -1, 17, 2); ctx.fillRect(1, -1, 17, 2);
+  if (goalie) { blob('#fafafa', () => ctx.roundRect(-22, -42, 20, 36, 6)); blob('#fafafa', () => ctx.roundRect(2, -42, 20, 36, 6)); ctx.fillStyle = k.dark; ctx.fillRect(-20, -30, 16, 4); ctx.fillRect(4, -30, 16, 4); }
+  else blob(k.pants, () => ctx.roundRect(-14, -34, 28, 26, 7));
+  blob(k.jersey, () => ctx.roundRect(goalie ? -24 : -20, -68, goalie ? 48 : 40, 36, 11));
+  ctx.fillStyle = k.dark; ctx.fillRect(goalie ? -22 : -18, -40, goalie ? 44 : 36, 5);
+  text(k.num, 0, -53, 17, k.numC);
+  blob(k.dark, () => ctx.arc(f * 10, -44, 6, 0, 7), 2); // gloves on the stick
+  if (goalie) blob('#fafafa', () => ctx.roundRect(-f * 34 - 10, -64, 20, 24, 5), 2); // the other glove / blocker
+  ctx.restore();
+  drawHead(k.head, p.x, p.y - 82 * s, s, k, { face: f, mask: goalie });
+  if (opt.dizzy) drawDizzy(p.x, p.y - 112 * s, s);
+}
+function drawDizzy(x, y, s) {
+  const t = clock.now() * 3;
+  for (let i = 0; i < 3; i++) {
+    const a = t + i * 2.1, sx = x + Math.cos(a) * 26 * s, sy = y + Math.sin(a) * 8 * s;
+    drawStar(sx, sy, 8 * s, '#ffd54f');
+  }
+}
+function drawStar(x, y, r, c) {
+  blob(c, () => { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }, 2);
+}
+function drawPuck(x, y, s = 1) {
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(x, y, 10 * s, 5.5 * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#444'; ctx.beginPath(); ctx.ellipse(x, y - 1.5 * s, 9 * s, 4 * s, 0, 0, 7); ctx.fill();
+}
+function drawHand(x, y, alpha = 1) { // a cartoon pointing hand; the fingertip is at (x, y)
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
+  blob('#ffe0c4', () => ctx.roundRect(-9, -2, 18, 42, 9));
+  blob('#ffe0c4', () => ctx.roundRect(-24, 26, 50, 52, 16));
+  blob('#ffe0c4', () => ctx.roundRect(18, 34, 18, 26, 9));
+  ctx.restore();
+}
+function drawTrophy(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  blob('#ffca28', () => { ctx.moveTo(-26, -40); ctx.lineTo(26, -40); ctx.quadraticCurveTo(26, 0, 0, 6); ctx.quadraticCurveTo(-26, 0, -26, -40); });
+  ctx.lineWidth = 5; ctx.strokeStyle = '#ffca28'; ctx.beginPath(); ctx.arc(-28, -26, 10, Math.PI * 0.5, Math.PI * 1.5); ctx.arc(28, -26, 10, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+  blob('#ffca28', () => ctx.rect(-5, 4, 10, 14)); blob('#8d6e63', () => ctx.roundRect(-20, 18, 40, 12, 3));
+  ctx.restore();
+}
+function drawSpeaker(x, y, on, r = 26) {
+  blob(on ? '#ffd54f' : '#cfd8dc', () => ctx.arc(x, y, r, 0, 7));
+  blob(INK, () => { ctx.moveTo(x - 12, y - 6); ctx.lineTo(x - 5, y - 6); ctx.lineTo(x + 4, y - 13); ctx.lineTo(x + 4, y + 13); ctx.lineTo(x - 5, y + 6); ctx.lineTo(x - 12, y + 6); ctx.closePath(); }, 0);
+  ctx.strokeStyle = INK; ctx.lineWidth = 3;
+  if (on) { ctx.beginPath(); ctx.arc(x + 5, y, 8, -0.8, 0.8); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 5, y, 14, -0.8, 0.8); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.moveTo(x + 9, y - 7); ctx.lineTo(x + 19, y + 7); ctx.moveTo(x + 19, y - 7); ctx.lineTo(x + 9, y + 7); ctx.stroke(); }
+}
+function drawHome(x, y) {
+  blob('#d6e4ff', () => ctx.arc(x, y, 26, 0, 7));
+  blob(INK, () => { ctx.moveTo(x - 13, y); ctx.lineTo(x, y - 13); ctx.lineTo(x + 13, y); ctx.lineTo(x + 9, y); ctx.lineTo(x + 9, y + 12); ctx.lineTo(x - 9, y + 12); ctx.lineTo(x - 9, y); ctx.closePath(); }, 0);
+}
+function button(r, label, fill, size = 36, sub = null) {
+  blob('rgba(0,0,0,0.25)', () => ctx.roundRect(r.x, r.y + 6, r.w, r.h, 26), 0);
+  blob(fill, () => ctx.roundRect(r.x, r.y, r.w, r.h, 26), 4);
+  if (sub) { text(label, r.x + r.w / 2, r.y + r.h * 0.38, size, INK); text(sub, r.x + r.w / 2, r.y + r.h * 0.74, size * 0.62, '#37474f'); }
+  else text(label, r.x + r.w / 2, r.y + r.h / 2 + 2, size, INK);
+}
+
+// ---- Confetti (looks only) ------------------------------------------------------------------
+const fx = [];
+function confetti(x, y, n = 90) {
+  const cols = ['#ffd600', '#2e9e44', '#e53935', '#29b6f6', '#fff'];
+  for (let i = 0; i < n; i++) { const a = vrand() * Math.PI * 2, v = 200 + vrand() * 420; fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 250, c: cols[i % 5], life: 1.6 + vrand(), r: vrand() * 6 }); }
+}
+function updateFx(dt) {
+  for (const p of fx) { p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.99; p.life -= dt; p.r += dt * 8; }
+  for (let i = fx.length - 1; i >= 0; i--) if (fx[i].life <= 0) fx.splice(i, 1);
+}
+function drawFx() { for (const p of fx) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-5, -3, 10, 6); ctx.restore(); } }
+
+// ---- The match ------------------------------------------------------------------------------
+const MOVES = { us: ['pass', 'deke', 'shoot'], them: ['poke', 'save'] };
+const MOVE = {
+  pass: { tier: 0, label: 'PASS', hint: 'Get it right to pass to Pedro!' },
+  deke: { tier: 1, label: 'DEKE', hint: 'Get it right to skate past the Grinch!' },
+  shoot: { tier: 2, label: 'SHOOT', hint: 'Get it right to make the goalie dizzy!' },
+  poke: { tier: 1, label: 'POKE-CHECK', hint: 'Get it right to steal the puck!' },
+  save: { tier: 2, label: 'SAVE', hint: 'Get it right to help Rodrigo save it!' },
+};
+const ANS = [0, 1, 2, 3].map(i => ({ x: 95 + i * 280, y: 572, w: 250, h: 124 }));
+const HOME = { x: 44, y: 34, r: 26 }, VOICE = { x: 1236, y: 34, r: 26 }, REPEAT = { x: 985, y: 115, r: 26 };
+let scene = 'start', level = clamp(store.get('level', tune.defaultLevel), 0, 4), trophies = store.get('trophies', 0);
+let M = null, shotsSinceOpen = 0, sceneT = 0;
+
+function newMatch() {
+  reseed();
+  M = { score: { us: 0, them: 0 }, done: 0, ot: 0, side: 'us', move: 0, phase: 'intro', pt: 0, q: null, pick: -1, right: false,
+    stats: { right: 0, total: 0 }, adj: 0, sr: 0, sw: 0, view: 'rink', banner: null, script: null, shot: null,
+    A: makeActors(), puck: { x: 0, y: 0, holder: null, from: null, to: null } };
+  scene = 'match'; startPossession();
+}
+function place(a, x, y, face) { a.x = x; a.y = y; a.from = a.to = null; if (face) a.face = face; }
+function startPossession() {
+  const A = M.A, P = M.puck;
+  place(A.rod, 195, RINK.cy, 1); place(A.gg, 1092, RINK.cy, -1);
+  if (M.side === 'us') {
+    place(A.milan, 420, 410, 1); place(A.pedro, 560, 265, 1); place(A.g1, 760, 385, -1); place(A.g2, 900, 255, -1); P.holder = A.milan;
+  } else {
+    place(A.g1, 880, 370, -1); place(A.g2, 760, 250, -1); place(A.milan, 560, 410, 1); place(A.pedro, 500, 260, 1); P.holder = A.g1;
+  }
+  P.from = P.to = null; M.view = 'rink'; M.move = 0; M.phase = 'intro'; M.pt = 0; M.q = null;
+  const n = Math.min(tune.possessions, Math.floor(M.done / 2) + 1);
+  M.introSub = M.ot ? 'Overtime! Tied game' : `Attack ${n} of ${tune.possessions}`;
+  M.introText = M.side === 'us' ? 'YOUR PUCK!' : 'GRINCHES ATTACK!';
+  sfx.whistle();
+}
+const curMove = () => MOVES[M.side][M.move];
+function ask() {
+  const mv = curMove();
+  M.q = makeQuestion(level, MOVE[mv].tier, M.adj); M.phase = 'ask'; M.pt = 0; M.pick = -1;
+  say(M.q.line);
+}
+function answer(i) {
+  if (M.phase !== 'ask') return;
+  const right = M.q.choices[i] === M.q.ans;
+  M.pick = i; M.right = right; M.phase = 'feedback'; M.pt = 0; M.stats.total++;
+  const range = Math.round(tune.adjustRange);
+  if (right) { M.stats.right++; M.sw = 0; if (++M.sr >= tune.streakUp) { M.sr = 0; M.adj = Math.min(range, M.adj + 1); } }
+  else { M.sr = 0; if (++M.sw >= tune.streakDown) { M.sw = 0; M.adj = Math.max(-range, M.adj - 1); } }
+  if (right) { sfx.right(); say(['Yes!', 'Great!', 'Super!', 'You got it!'][Math.floor(vrand() * 4)]); }
+  else { sfx.wrong(); say(`It's ${M.q.ans}`); }
+}
+
+// Scripted moves: each step tweens players and the puck over d seconds, then runs end().
+function run(steps, done) { M.phase = 'anim'; M.script = { steps, i: -1, t: 0, done }; nextStep(); }
+function nextStep() {
+  const s = M.script; s.i++; s.t = 0;
+  if (s.i >= s.steps.length) { M.script = null; s.done(); return; }
+  s.steps[s.i].go();
+}
+function mv(a, x, y) { a.from = { x: a.x, y: a.y }; a.to = { x, y }; if (Math.abs(x - a.x) > 4) a.face = x > a.x ? 1 : -1; }
+function puckTo(x, y) { const P = M.puck; P.holder = null; P.from = { x: P.x, y: P.y }; P.to = { x, y }; }
+const stickOf = a => ({ x: a.x + a.face * 34, y: a.y - 3 });
+function stepScript(dt) {
+  const s = M.script; if (!s) return;
+  const st = s.steps[s.i]; s.t += dt;
+  const k = clamp(s.t / st.d, 0, 1), e = ease(k);
+  for (const a of Object.values(M.A)) if (a.to) { a.x = lerp(a.from.x, a.to.x, e); a.y = lerp(a.from.y, a.to.y, e); }
+  const P = M.puck; if (P.to) { P.x = lerp(P.from.x, P.to.x, k); P.y = lerp(P.from.y, P.to.y, k); }
+  if (k >= 1) {
+    for (const a of Object.values(M.A)) a.from = a.to = null;
+    P.from = P.to = null;
+    if (st.end) st.end();
+    nextStep();
+  }
+}
+function act(move, right) {
+  const A = M.A, b = tune.beat, odds = { pass: ['passRight', 'passWrong'], deke: ['dekeRight', 'dekeWrong'], poke: ['pokeRight', 'pokeWrong'], save: ['saveRight', 'saveWrong'] };
+  if (move === 'shoot') { beginShot(right); return; }
+  const ok = rng() < tune[odds[move][right ? 0 : 1]];
+  const hold = a => () => { M.puck.holder = a; };
+  if (move === 'pass') {
+    if (ok) run([
+      { d: b, go() { sfx.stick(); const t = stickOf(A.pedro); puckTo(t.x + 70, t.y - 8); mv(A.pedro, 630, 258); mv(A.milan, 680, 430); mv(A.g1, 820, 390); mv(A.g2, 950, 280); }, end: hold(A.pedro) },
+      { d: b * 0.8, go() { sfx.stick(); puckTo(A.milan.x + 90, A.milan.y + 2); mv(A.milan, 700, 440); mv(A.pedro, 820, 245); }, end: hold(A.milan) },
+    ], () => { M.move++; ask(); });
+    else run([
+      { d: b, go() { sfx.stick(); puckTo(600, 300); mv(A.g2, 570, 302); mv(A.milan, 600, 430); }, end: hold(A.g2) },
+      { d: b, go() { sfx.skate(); mv(A.g2, 900, 300); } },
+    ], () => result('INTERCEPTED!', 'A Grinch grabbed the pass', false));
+  } else if (move === 'deke') {
+    if (ok) run([
+      { d: b, go() { sfx.skate(); mv(A.milan, 820, 485); mv(A.g1, 780, 420); } },
+      { d: b * 0.8, go() { mv(A.milan, 960, 400); mv(A.g1, 760, 440); } },
+    ], () => { M.move++; ask(); });
+    else run([
+      { d: b * 0.8, go() { sfx.skate(); mv(A.milan, 780, 430); mv(A.g1, 800, 420); }, end() { sfx.stick(); M.puck.holder = A.g1; } },
+      { d: b, go() { mv(A.g1, 1000, 360); mv(A.milan, 760, 450); } },
+    ], () => result('STOLEN!', 'The Grinch took the puck', false));
+  } else if (move === 'poke') {
+    if (ok) run([
+      { d: b, go() { sfx.skate(); mv(A.g1, 650, 385); mv(A.milan, 600, 405); }, end() { sfx.stick(); M.puck.holder = A.milan; } },
+      { d: b * 0.8, go() { mv(A.milan, 760, 430); mv(A.g1, 600, 340); } },
+    ], () => result('STOLEN!', 'Great poke-check, Milan!', true));
+    else run([
+      { d: b, go() { sfx.skate(); mv(A.g1, 520, 330); mv(A.milan, 610, 440); } },
+      { d: b * 0.8, go() { mv(A.g1, 380, 345); mv(A.milan, 520, 430); } },
+    ], () => { M.move++; ask(); });
+  } else if (move === 'save') {
+    const ty = RINK.cy + ri(-28, 28);
+    if (ok) run([
+      { d: b * 0.4, go() { mv(A.g1, A.g1.x - 25, A.g1.y); } },
+      { d: b * 0.45, go() { sfx.stick(); puckTo(212, ty); mv(A.rod, 195, ty); }, end() { sfx.save(); } },
+      { d: b * 0.7, go() { puckTo(330, 225); } },
+    ], () => result('SAVE!', 'Rodrigo stops it!', true));
+    else run([
+      { d: b * 0.4, go() { mv(A.g1, A.g1.x - 25, A.g1.y); } },
+      { d: b * 0.45, go() { sfx.stick(); puckTo(NET_US - 18, ty); mv(A.rod, 195, ty > RINK.cy ? ty - 55 : ty + 55); } },
+    ], () => { M.score.them++; result('GRINCH GOAL', 'They scored. Get it back!', false, 'them'); });
+  }
+}
+function beginShot(right) {
+  M.view = 'shot'; M.phase = 'aim'; M.pt = 0;
+  M.shot = { right, t: 0, gx: 640, target: null, k: 0, fired: 0, hint: shotsSinceOpen < tune.tutorialShots };
+  say(right ? 'The goalie is dizzy! Shoot!' : 'Shoot!');
+}
+const NET = { top: 262, bot: 532 };
+function fire(tx, ty) {
+  const S = M.shot;
+  S.target = { x: clamp(tx, 640 - tune.netHalf + 18, 640 + tune.netHalf - 18), y: clamp(ty, NET.top + 22, NET.bot - 14) };
+  S.fx = S.gx; M.phase = 'fly'; M.pt = 0; shotsSinceOpen++; sfx.stick();
+}
+function result(textS, sub, good, kind = '') {
+  M.phase = 'result'; M.pt = 0; M.banner = { text: textS, sub, good };
+  if (kind === 'goal') { sfx.goal(); confetti(640, 300); say('Goal!'); }
+  else if (kind === 'them') sfx.them();
+  else if (good) { sfx.right(); }
+}
+function endPossession() {
+  M.done++;
+  if (M.done >= 2 * (tune.possessions + M.ot)) {
+    if (M.score.us === M.score.them && M.ot < tune.overtimePairs) M.ot++;
+    else { endMatch(); return; }
+  }
+  M.side = M.done % 2 === 0 ? 'us' : 'them';
+  startPossession();
+}
+function endMatch() {
+  scene = 'end'; sceneT = 0;
+  const win = M.score.us > M.score.them;
+  if (win) { trophies++; store.set('trophies', trophies); sfx.win(); confetti(640, 250, 160); say('You win the cup!'); }
+  else if (M.score.us === M.score.them) say('A tie! Great game!');
+  else say('The Grinches won this time. Try again!');
+}
+
+function updateMatch(dt) {
+  M.pt += dt;
+  const tap = taps.shift();
+  if (tap && inC(HOME, tap)) { sfx.tap(); if (synth) synth.cancel(); scene = 'title'; return; }
+  if (tap && inC(VOICE, tap)) { voiceOn = !voiceOn; store.set('voice', voiceOn); sfx.tap(); if (!voiceOn && synth) synth.cancel(); return; }
+  if (pressed('KeyM')) setMuted(!muted);
+  switch (M.phase) {
+    case 'intro':
+      if (M.pt > 1.6 || (M.pt > 0.4 && (tap || pressed('Space') || pressed('Enter')))) ask();
+      break;
+    case 'ask': {
+      if (tap && M.q && inC(REPEAT, tap)) { say(M.q.line, true); break; }
+      if (tap) ANS.forEach((r, i) => { if (inR(r, tap)) answer(i); });
+      for (let i = 0; i < 4; i++) if (pressed('Digit' + (i + 1)) || pressed('Numpad' + (i + 1))) answer(i);
+      break;
+    }
+    case 'feedback':
+      if (M.pt > tune.feedbackTime || (M.pt > 0.5 && tap)) { act(curMove(), M.right); }
+      break;
+    case 'anim': stepScript(dt); break;
+    case 'aim': {
+      const S = M.shot; S.t += dt;
+      S.gx = 640 + Math.sin(S.t * Math.PI * 2 * (S.right ? tune.goalieSpeedRight : tune.goalieSpeedWrong) * 0.5) * tune.netHalf * 0.62;
+      const sw = swipes.shift();
+      if (sw) { // aim along the swipe, carried on up to the net
+        const a = sw[0], z = sw[sw.length - 1], dy = Math.min(-10, z.y - a.y);
+        fire(a.x + (z.x - a.x) * (NET.top + 120 - a.y) / dy, NET.top + 120);
+      } else if (tap && tap.y < 600) fire(tap.x, tap.y);
+      else if (pressed('Space') || pressed('Enter')) fire(640 + (S.gx < 640 ? 1 : -1) * tune.netHalf * 0.7, 400);
+      break;
+    }
+    case 'fly': {
+      const S = M.shot; S.k = clamp(M.pt / tune.shotFlight, 0, 1);
+      if (S.right) { S.t += dt; S.gx = 640 + Math.sin(S.t * Math.PI * 2 * tune.goalieSpeedRight * 0.5) * tune.netHalf * 0.62; }
+      else S.gx = lerp(S.fx, S.target.x, tune.goalieReactWrong * ease(S.k));
+      if (S.k >= 1) {
+        const reach = S.right ? tune.goalieReachRight : tune.goalieReachWrong;
+        if (Math.abs(S.gx - S.target.x) < reach) { S.saved = true; sfx.save(); result('SAVED!', 'The Grinch goalie got it', false); }
+        else { S.saved = false; M.score.us++; result('GOAL!!!', 'Milan scores!', true, 'goal'); }
+      }
+      break;
+    }
+    case 'result':
+      if (M.pt > tune.resultTime || (M.pt > 0.8 && tap)) { M.banner = null; endPossession(); }
+      break;
+  }
+}
+
+// ---- Drawing the match ----------------------------------------------------------------------
+function drawScoreboard() {
+  blob('#16213e', () => ctx.roundRect(390, 6, 500, 48, 20), 3);
+  blob('#ffd600', () => ctx.roundRect(396, 11, 190, 38, 15), 0);
+  blob('#7b2cbf', () => ctx.roundRect(694, 11, 190, 38, 15), 0);
+  text('MILAN', 470, 31, 24, INK); text(String(M.score.us), 560, 31, 30, INK);
+  text(String(M.score.them), 720, 31, 30, '#fff'); text('GRINCHES', 795, 31, 22, '#c6ff5e');
+  text('-', 640, 30, 30, '#fff');
+  drawHome(HOME.x, HOME.y); drawSpeaker(VOICE.x, VOICE.y, voiceOn);
+}
+function drawCard() {
+  const q = M.q, mv = MOVE[curMove()];
+  blob('#ffffff', () => ctx.roundRect(260, 62, 760, 108, 24), 4);
+  blob(M.side === 'us' ? '#ffd600' : '#ef5350', () => ctx.roundRect(276, 72, 170, 34, 14), 2);
+  text(mv.label, 361, 90, mv.label.length > 6 ? 20 : 24, INK);
+  text(mv.hint, 640, 157, 17, '#546e7a', 'center', false);
+  const done = M.phase === 'feedback';
+  if (q.count) {
+    text(q.text, 640, 88, 24, INK);
+    const n = q.count, gap = 40, x0 = 640 - (n - 1) * gap / 2;
+    for (let i = 0; i < n; i++) drawPuck(x0 + i * gap, 126, 1.5);
+    if (done) textO(String(q.ans), 900, 120, 40, '#2e9e44', 'center', '#fff');
+  } else {
+    let s = q.text;
+    if (done) s = s.replace('?', String(q.ans));
+    text(s, 640, 112, s.length > 16 ? 44 : 56, done ? (M.right ? '#2e7d32' : '#c62828') : INK);
+  }
+  drawSpeaker(REPEAT.x, REPEAT.y, true, 22);
+}
+function drawAnswers() {
+  const done = M.phase === 'feedback';
+  ANS.forEach((r, i) => {
+    const v = M.q.choices[i], isAns = v === M.q.ans;
+    let fill = ['#ffe082', '#a5d6a7', '#90caf9', '#f48fb1'][i];
+    if (done) fill = isAns ? '#66bb6a' : (i === M.pick ? '#e0e0e0' : 'rgba(255,255,255,0.5)');
+    const lift = M.phase === 'ask' ? Math.sin(clock.now() * 3 + i) * 2 : 0;
+    button({ x: r.x, y: r.y + lift, w: r.w, h: r.h }, String(v), fill, 72);
+    if (done && i === M.pick && !isAns) { ctx.strokeStyle = '#c62828'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(r.x + 70, r.y + 30); ctx.lineTo(r.x + r.w - 70, r.y + r.h - 30); ctx.stroke(); }
+  });
+  if (done) {
+    const msg = M.right ? 'YES!' : `It's ${M.q.ans}!`;
+    textO(msg, 640, 540, 44, M.right ? '#a5ff9e' : '#fff59d');
+  }
+}
+function drawMoveChips() {
+  const list = MOVES[M.side], w = 230, gap = 50, x0 = 640 - (list.length * w + (list.length - 1) * gap) / 2;
+  list.forEach((m, i) => {
+    const x = x0 + i * (w + gap), now = i === M.move, past = i < M.move;
+    blob(now ? (M.side === 'us' ? '#ffd600' : '#ef5350') : past ? '#a5d6a7' : 'rgba(255,255,255,0.35)', () => ctx.roundRect(x, 600, w, 64, 24), 3);
+    text((past ? '✓ ' : '') + MOVE[m].label, x + w / 2, 633, 26, INK);
+    if (i < list.length - 1) text('▶', x + w + gap / 2, 633, 28, '#fff');
+  });
+}
+function drawBanner(t, sub, good) {
+  const s = 1 + Math.max(0, 0.25 - M.pt) * 2;
+  ctx.save(); ctx.translate(640, M.view === 'shot' ? 625 : 330); ctx.scale(s, s); // below the net on the shot screen
+  blob(good ? 'rgba(46,158,68,0.92)' : 'rgba(74,20,140,0.9)', () => ctx.roundRect(-360, -78, 720, 150, 40), 5);
+  textO(t, 0, -20, 68, good ? '#ffd600' : '#fff');
+  text(sub, 0, 40, 28, '#fff');
+  ctx.restore();
+}
+function drawRinkView() {
+  drawRink();
+  const A = M.A, P = M.puck;
+  if (P.holder) { const s = stickOf(P.holder); P.x = s.x; P.y = s.y; }
+  const list = Object.values(A).sort((a, b) => a.y - b.y);
+  for (const a of list) drawPlayer(a);
+  drawPuck(P.x, P.y);
+  if (M.side === 'us' && (M.phase === 'ask' || M.phase === 'feedback')) { // a yellow ring under Milan
+    ctx.strokeStyle = 'rgba(255,214,0,0.8)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(A.milan.x, A.milan.y, 34, 10, 0, 0, 7); ctx.stroke();
+  }
+}
+function drawShotView() {
+  const S = M.shot, nh = tune.netHalf, L = 640 - nh, R = 640 + nh;
+  const g = ctx.createLinearGradient(0, 0, 0, 220); g.addColorStop(0, '#0e1a3a'); g.addColorStop(1, '#2a3f7a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 220);
+  for (let i = 0; i < 60; i++) { // the crowd
+    const x = (i * 97) % 1300, y = 120 + (i % 4) * 22, c = ['#ffd600', '#7b2cbf', '#2e9e44', '#e53935', '#90caf9'][i % 5];
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + Math.sin(clock.now() * 4 + i) * (M.phase === 'result' && !S.saved ? 6 : 1.5), 11, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#fafafa'; ctx.fillRect(0, 205, W, 40); ctx.fillStyle = '#ffd54f'; ctx.fillRect(0, 238, W, 8);
+  ctx.fillStyle = '#eef7ff'; ctx.fillRect(0, 246, W, H - 246);
+  ctx.fillStyle = 'rgba(100,170,240,0.45)'; ctx.beginPath(); ctx.ellipse(640, NET.bot, nh + 70, 110, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = '#d32f2f'; ctx.fillRect(0, NET.bot - 2, W, 4);
+  // net
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top);
+  ctx.strokeStyle = 'rgba(120,130,160,0.55)'; ctx.lineWidth = 1.5;
+  for (let x = L; x <= R; x += 24) { ctx.beginPath(); ctx.moveTo(x, NET.top); ctx.lineTo(x, NET.bot); ctx.stroke(); }
+  for (let y = NET.top; y <= NET.bot; y += 24) { ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
+  if (M.phase === 'result' && !S.saved) { const gr = ctx.createRadialGradient(S.target.x, S.target.y, 4, S.target.x, S.target.y, 90); gr.addColorStop(0, 'rgba(255,214,0,0.8)'); gr.addColorStop(1, 'rgba(255,214,0,0)'); ctx.fillStyle = gr; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top); }
+  ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 12; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(L, NET.bot); ctx.lineTo(L, NET.top); ctx.lineTo(R, NET.top); ctx.lineTo(R, NET.bot); ctx.stroke();
+  // the Grinch goalie, facing Milan
+  const goalie = { kit: KITS.grinchG, x: S.gx, y: NET.bot + 18, face: S.gx < 640 ? 1 : -1 };
+  drawPlayer(goalie, 2.5, { dizzy: S.right });
+  // puck: on Milan's stick, in flight, or where it ended
+  let px = 640, py = 668, ps = 2.4;
+  if (S.target && M.phase !== 'aim') {
+    const k = M.phase === 'fly' ? S.k : 1;
+    px = lerp(640, S.target.x, k); py = lerp(668, S.target.y, k) - Math.sin(Math.PI * k) * 40; ps = lerp(2.4, 1.4, k);
+    if (M.phase === 'result' && S.saved) { px = S.target.x + (S.target.x > S.gx ? 60 : -60); py = NET.bot + 40; }
+  }
+  if (M.phase === 'aim') { // Milan's stick blade, yellow tape
+    ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(700, 684); ctx.lineTo(900, 600); ctx.stroke();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 14; ctx.stroke();
+    blob('#ffd600', () => ctx.roundRect(606, 672, 104, 26, 8), 3);
+  }
+  drawPuck(px, py, ps);
+  if (M.phase === 'aim') {
+    textO(S.right ? 'The goalie is dizzy! Tap the net to shoot!' : 'Quick goalie! Tap where he isn\'t!', 640, 120, 36, S.right ? '#a5ff9e' : '#fff');
+    if (S.hint) {
+      const t = (clock.now() % 1.6) / 1.6, hx = S.gx < 640 ? R - 90 : L + 90;
+      ctx.strokeStyle = 'rgba(255,214,0,0.9)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hx, 360, 20 + t * 26, 0, 7); ctx.stroke();
+      drawHand(hx, 362 + (1 - t) * 30, 1);
+    }
+  }
+}
+function drawMatch() {
+  if (M.view === 'shot') drawShotView(); else drawRinkView();
+  drawScoreboard();
+  if (M.phase === 'intro') drawBanner(M.introText, M.introSub, M.side === 'us');
+  if (M.view === 'rink' && (M.phase === 'ask' || M.phase === 'feedback')) { drawCard(); drawAnswers(); }
+  else if (M.view === 'rink' && M.phase !== 'result') drawMoveChips();
+  if (M.phase === 'result' && M.banner) drawBanner(M.banner.text, M.banner.sub, M.banner.good);
+}
+
+// ---- Title and end screens ------------------------------------------------------------------
+const LVL = LEVELS.map((_, i) => ({ x: 179 + i * 188, y: 262, w: 170, h: 110 }));
+const PLAY = { x: 690, y: 412, w: 280, h: 96 }, VOICE_BTN = { x: 310, y: 420, w: 330, h: 80 };
+const AGAIN = { x: 360, y: 560, w: 300, h: 96 }, MENU = { x: 700, y: 560, w: 220, h: 96 };
+function drawTitleBg() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0e1a3a'); g.addColorStop(1, '#2a4f8f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); drawSnow();
+  ctx.fillStyle = '#eef7ff'; ctx.beginPath(); ctx.ellipse(640, 760, 820, 200, 0, 0, 7); ctx.fill();
+}
+function drawCredits(y) {
+  drawHead('elf', 465, y, 1.2, KITS.pedro, { face: -1 }); drawHead('elf', 815, y, 1.2, KITS.rodrigo, { face: 1 });
+  text('Made by Pedro & Rodrigo', 640, y + 4, 24, '#1b1b2f');
+}
+function begin() { startAudio(); startMusic(); if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } scene = 'title'; sfx.tap(); }
+function drawStart() {
+  drawTitleBg();
+  textO('ELF HOCKEY', 640, 210, 110, '#ffd600');
+  text('Milan vs the Grinches', 640, 300, 36, '#fff');
+  drawPlayer({ kit: KITS.milan, x: 330, y: 610, face: 1 }, 1.6); drawPlayer({ kit: KITS.grinch, x: 950, y: 610, face: -1 }, 1.6);
+  const a = 0.6 + Math.sin(clock.now() * 4) * 0.4;
+  ctx.globalAlpha = a; textO('TAP TO START', 640, 440, 52, '#fff'); ctx.globalAlpha = 1;
+}
+function drawTitle() {
+  drawTitleBg();
+  textO('ELF HOCKEY', 640, 82, 84, '#ffd600');
+  text('Milan vs the Grinches · every move is a maths question', 640, 150, 26, '#d6e4ff');
+  text('Maths level', 640, 225, 30, '#fff');
+  LVL.forEach((r, i) => button(r, LEVELS[i].name, i === level ? '#ffd600' : '#d6e4ff', 30, LEVELS[i].ex));
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; const s = LVL[level]; ctx.beginPath(); ctx.roundRect(s.x - 7, s.y - 7, s.w + 14, s.h + 14, 30); ctx.stroke();
+  button(VOICE_BTN, voiceOn ? 'Voice: ON' : 'Voice: OFF', voiceOn ? '#a5d6a7' : '#cfd8dc', 32);
+  drawSpeaker(VOICE_BTN.x + 46, VOICE_BTN.y + 40, voiceOn, 22);
+  button(PLAY, 'PLAY!', '#ffd600', 52);
+  drawTrophy(1080, 470, 1.1); text(`× ${trophies}`, 1150, 455, 36, '#fff', 'left');
+  drawPlayer({ kit: KITS.milan, x: 120, y: 560, face: 1 }, 1.4);
+  drawCredits(640);
+}
+function updateTitle() {
+  const tap = taps.shift();
+  for (let i = 0; i < 5; i++) if (pressed('Digit' + (i + 1))) { level = i; store.set('level', level); sfx.tap(); }
+  if (pressed('KeyM')) setMuted(!muted);
+  if (pressed('Enter') || pressed('Space')) { sfx.tap(); newMatch(); return; }
+  if (!tap) return;
+  LVL.forEach((r, i) => { if (inR(r, tap)) { level = i; store.set('level', level); sfx.tap(); say(`${LEVELS[i].name} level`); } });
+  if (inR(VOICE_BTN, tap)) { voiceOn = !voiceOn; store.set('voice', voiceOn); sfx.tap(); if (voiceOn) say('Voice on'); else if (synth) synth.cancel(); }
+  if (inR(PLAY, tap)) { sfx.tap(); newMatch(); }
+}
+function drawEnd() {
+  drawTitleBg();
+  const us = M.score.us, them = M.score.them, win = us > them, tie = us === them;
+  textO('FINAL SCORE', 640, 70, 50, '#fff');
+  blob('#ffd600', () => ctx.roundRect(300, 110, 300, 110, 30), 4); blob('#7b2cbf', () => ctx.roundRect(680, 110, 300, 110, 30), 4);
+  text('MILAN', 450, 140, 30, INK); text(String(us), 450, 192, 56, INK);
+  text('GRINCHES', 830, 140, 30, '#c6ff5e'); text(String(them), 830, 192, 56, '#fff');
+  textO(win ? 'MILAN WINS THE CUP!' : tie ? 'A TIE! GREAT GAME!' : 'The Grinches won this time!', 640, 270, win ? 54 : 42, win ? '#ffd600' : '#fff');
+  if (win) drawTrophy(640, 400, 2);
+  else drawPlayer({ kit: KITS.grinch, x: 640, y: 460, face: 1 }, 1.4);
+  const st = M.stats, n = st.total ? Math.max(1, Math.round(st.right / st.total * 5)) : 0;
+  for (let i = 0; i < 5; i++) drawStar(470 + i * 65, 495, 24, i < n ? '#ffd600' : 'rgba(255,255,255,0.3)');
+  textO(`${st.right} right answers out of ${st.total}`, 640, 535, 28, '#fff');
+  button(AGAIN, 'PLAY AGAIN', '#ffd600', 40); button(MENU, 'MENU', '#d6e4ff', 40);
+}
+function updateEnd(dt) {
+  sceneT += dt;
+  const tap = taps.shift();
+  if (sceneT < 0.8) return;
+  if (pressed('Enter') || pressed('Space') || (tap && inR(AGAIN, tap))) { sfx.tap(); newMatch(); }
+  else if (tap && inR(MENU, tap)) { sfx.tap(); scene = 'title'; }
+}
+
+// ---- Loop -----------------------------------------------------------------------------------
+let last = clock.now();
+function frame() {
+  const now = clock.now(), dt = Math.min(0.05, now - last); last = now;
+  if (scene === 'title') updateTitle();
+  else if (scene === 'match') updateMatch(dt);
+  else if (scene === 'end') updateEnd(dt);
+  taps.length = 0; swipes.length = 0; keys.clear();
+  updateFx(dt);
+  if (scene === 'start') drawStart();
+  else if (scene === 'title') drawTitle();
+  else if (scene === 'match') drawMatch();
+  else drawEnd();
+  drawFx();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__hockey = { get M() { return M; }, get scene() { return scene; }, makeQuestion, TIERS, newMatch, answer }; // for checks
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
