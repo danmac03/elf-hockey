@@ -6,9 +6,6 @@
 window.CONFIG = {
   seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
-  musicVolume: { value: 0.25, min: 0, max: 1, step: 0.05 },   // the elves' tune, under the sound effects
-  musicDuck: { value: 0.3, min: 0, max: 1, step: 0.05 },      // music level (share) while a question is read aloud
-  musicTempo: { value: 150, min: 100, max: 200, step: 5 },
 
   // --- The match ---
   possessions: { value: 5, min: 1, max: 12, step: 1 },        // attacks per team before the final buzzer

@@ -158,58 +158,6 @@ const sfx = {
   win() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'square', 0.12, i * 0.13)); noise(2.5, 0.45, 900); },
 };
 
-// ---- The elves' tune (the same original 8-bit loop as Curve Kick) ---------------------------
-const TUNE = {
-  lead: [
-    [0, 67, 2], [2, 72, 2], [4, 76, 2], [6, 79, 2], [8, 76, 2], [10, 72, 2], [12, 74, 4],
-    [16, 77, 2], [18, 81, 2], [20, 77, 2], [22, 72, 2], [24, 69, 4], [28, 96, 1, 100], [29, 100, 1, 103], [30, 103, 2, 108],
-    [32, 79, 2], [34, 83, 2], [36, 86, 2], [38, 83, 2], [40, 79, 2], [42, 81, 2], [44, 83, 4],
-    [48, 84, 3], [51, 79, 1], [52, 76, 2], [54, 72, 2], [56, 67, 2], [58, 72, 2], [60, 96, 1, 100], [61, 100, 1, 103], [62, 108, 2, 112],
-  ],
-  bass: [36, 43, 36, 43, 41, 48, 41, 48, 43, 50, 43, 50, 36, 43, 36, 43],
-};
-let music = null;
-const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
-function startMusic() {
-  if (!audio || music) return;
-  const ac = audio.ac, bus = ac.createGain();
-  bus.gain.value = tune.musicVolume; bus.connect(audio.out);
-  const n = 32, re = new Float32Array(n), im = new Float32Array(n);
-  for (let i = 1; i < n; i++) re[i] = (2 / (i * Math.PI)) * Math.sin(i * Math.PI * 0.25) * 2;
-  music = { ac, bus, pulse: ac.createPeriodicWave(re, im), step: 0, next: ac.currentTime + 0.08 };
-  music.timer = setInterval(scheduleMusic, 25);
-}
-function musicNote(t, freq, dur, wave, vol, slideTo) {
-  const m = music, o = m.ac.createOscillator(), g = m.ac.createGain();
-  if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
-  o.frequency.setValueAtTime(freq, t);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(m.bus); o.start(t); o.stop(t + dur + 0.02);
-}
-function musicDrum(t, kind) {
-  const m = music;
-  if (kind === 'kick') { musicNote(t, 150, 0.12, 'sine', 0.9, 45); return; }
-  const s = m.ac.createBufferSource(), f = m.ac.createBiquadFilter(), g = m.ac.createGain();
-  s.buffer = audio.noise; f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7000 : 1800;
-  const dur = kind === 'hat' ? 0.04 : 0.12, vol = kind === 'hat' ? 0.25 : 0.5;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f).connect(g).connect(m.bus); s.start(t, (t * 7.3) % 1.5); s.stop(t + dur);
-}
-function scheduleMusic() {
-  const m = music; if (!m) return;
-  const sp = 60 / tune.musicTempo / 4;
-  while (m.next < m.ac.currentTime + 0.15) {
-    const s = m.step % 64, t = m.next;
-    for (const [at, note, len, slide] of TUNE.lead) if (at === s) musicNote(t, midiHz(note), len * sp * 0.92, m.pulse, slide ? 0.16 : 0.22, slide ? midiHz(slide) : 0);
-    if (s % 4 === 0) musicNote(t, midiHz(TUNE.bass[s / 4]), sp * 3.6, 'triangle', 0.55);
-    if (s % 8 === 0) musicDrum(t, 'kick');
-    if (s % 8 === 4) musicDrum(t, 'snare');
-    if (s % 2 === 1) musicDrum(t, 'hat');
-    m.next += sp; m.step++;
-  }
-}
-
 // ---- Voice: questions are always written; read aloud when Voice is on -----------------------
 const synth = window.speechSynthesis || null;
 let voiceOn = store.get('voice', true), voice = null;
@@ -220,15 +168,14 @@ function pickVoice() {
     || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
 }
 if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice); }
-function duck(on) { if (music) music.bus.gain.setTargetAtTime(tune.musicVolume * (on ? tune.musicDuck : 1), music.ac.currentTime, 0.08); }
 /** Reads a line aloud when Voice is on (or when asked with force, from the speaker button). */
 function say(line, force = false) {
   if (!synth || muted || (!voiceOn && !force)) return;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(line);
   u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 0.85; u.pitch = 1.1;
-  u.onend = u.onerror = () => { duck(false); if (audio && audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); };
-  duck(true); synth.speak(u);
+  u.onend = u.onerror = () => { if (audio && audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); };
+  synth.speak(u);
 }
 
 // ---- Maths: 15 steps of difficulty, 3 per level --------------------------------------------
@@ -799,7 +746,7 @@ function drawCredits(y) {
   drawHead('elf', 465, y, 1.2, KITS.pedro, { face: -1 }); drawHead('elf', 815, y, 1.2, KITS.rodrigo, { face: 1 });
   text('Made by Pedro & Rodrigo', 640, y + 4, 24, '#1b1b2f');
 }
-function begin() { startAudio(); startMusic(); scene = 'title'; sfx.tap(); }
+function begin() { startAudio(); scene = 'title'; sfx.tap(); }
 function drawStart() {
   drawTitleBg();
   textO('ELF HOCKEY', 640, 210, 110, '#ffd600');
