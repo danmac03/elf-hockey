@@ -93,6 +93,7 @@ canvas.addEventListener('pointerup', e => {
   if (!drag) return;
   const p = toL(e), d = drag; drag = null; d.pts.push(p);
   const a = d.pts[0];
+  startAudio(); // on a phone the finger lifting is what counts as a tap for sound, not the press
   if (scene === 'start') { if (e.pointerType === 'touch') goFull(); begin(); return; } // inside the touch, so full screen is allowed
   if (Math.hypot(p.x - a.x, p.y - a.y) < 40) taps.push(a); else swipes.push(d.pts);
 });
@@ -111,6 +112,8 @@ const inC = (c, p) => Math.hypot(p.x - c.x, p.y - c.y) <= c.r + 8;
 let audio = null, muted = store.get('muted', false);
 function startAudio() {
   if (!audio) {
+    // iPhone/iPad (iOS 17+): play like a music app, so the silent switch and the voice don't cut the game's sound
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* older phone */ }
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume; out.connect(ac.destination);
     const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
@@ -118,7 +121,9 @@ function startAudio() {
     for (let i = 0; i < d.length; i++) { n = (n * 1103515245 + 12345) & 0x7fffffff; d[i] = n / 0x3fffffff - 1; }
     audio = { ac, out, noise: buf };
   }
-  if (audio.ac.state === 'suspended') audio.ac.resume();
+  // 'suspended' (not started by a tap yet) or 'interrupted' (iPhone/iPad: the read-aloud voice or a
+  // call took the sound over): both need a resume, and it only works inside a tap.
+  if (audio.ac.state !== 'running') audio.ac.resume().catch(() => {});
 }
 function setMuted(m) { muted = m; store.set('muted', m); if (audio) audio.out.gain.value = m ? 0 : tune.volume; if (m && synth) synth.cancel(); }
 function tone(freq, dur, type = 'square', vol = 0.3, delay = 0, slide = 0) {
@@ -222,7 +227,7 @@ function say(line, force = false) {
   synth.cancel();
   const u = new SpeechSynthesisUtterance(line);
   u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 0.85; u.pitch = 1.1;
-  u.onend = u.onerror = () => duck(false);
+  u.onend = u.onerror = () => { duck(false); if (audio && audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); };
   duck(true); synth.speak(u);
 }
 
@@ -794,7 +799,7 @@ function drawCredits(y) {
   drawHead('elf', 465, y, 1.2, KITS.pedro, { face: -1 }); drawHead('elf', 815, y, 1.2, KITS.rodrigo, { face: 1 });
   text('Made by Pedro & Rodrigo', 640, y + 4, 24, '#1b1b2f');
 }
-function begin() { startAudio(); startMusic(); if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } scene = 'title'; sfx.tap(); }
+function begin() { startAudio(); startMusic(); scene = 'title'; sfx.tap(); }
 function drawStart() {
   drawTitleBg();
   textO('ELF HOCKEY', 640, 210, 110, '#ffd600');
