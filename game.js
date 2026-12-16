@@ -360,13 +360,6 @@ function drawPuck(x, y, s = 1) {
   ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(x, y, 10 * s, 5.5 * s, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#444'; ctx.beginPath(); ctx.ellipse(x, y - 1.5 * s, 9 * s, 4 * s, 0, 0, 7); ctx.fill();
 }
-function drawHand(x, y, alpha = 1) { // a cartoon pointing hand; the fingertip is at (x, y)
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
-  blob('#ffe0c4', () => ctx.roundRect(-9, -2, 18, 42, 9));
-  blob('#ffe0c4', () => ctx.roundRect(-24, 26, 50, 52, 16));
-  blob('#ffe0c4', () => ctx.roundRect(18, 34, 18, 26, 9));
-  ctx.restore();
-}
 function drawTrophy(x, y, s) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   blob('#ffca28', () => { ctx.moveTo(-26, -40); ctx.lineTo(26, -40); ctx.quadraticCurveTo(26, 0, 0, 6); ctx.quadraticCurveTo(-26, 0, -26, -40); });
@@ -416,7 +409,7 @@ const MOVE = {
 const ANS = [0, 1, 2, 3].map(i => ({ x: 95 + i * 280, y: 572, w: 250, h: 124 }));
 const HOME = { x: 44, y: 34, r: 26 }, VOICE = { x: 1236, y: 34, r: 26 }, REPEAT = { x: 985, y: 115, r: 26 };
 let scene = 'start', level = clamp(store.get('level', tune.defaultLevel), 0, 4), trophies = store.get('trophies', 0);
-let M = null, shotsSinceOpen = 0, sceneT = 0;
+let M = null, sceneT = 0;
 
 function newMatch() {
   reseed();
@@ -527,14 +520,35 @@ function act(move, right) {
 }
 function beginShot(right) {
   M.view = 'shot'; M.phase = 'aim'; M.pt = 0;
-  M.shot = { right, t: 0, gx: 640, target: null, k: 0, fired: 0, hint: shotsSinceOpen < tune.tutorialShots };
-  say(right ? 'The goalie is dizzy! Shoot!' : 'Shoot!');
+  M.shot = { right, spot: -1, curve: 0, guess: -1, beat: false, saved: false, k: 0, dive: 0 };
+  say(right ? 'The goalie is dizzy! Pick a corner!' : 'Pick a corner and shoot!');
 }
 const NET = { top: 262, bot: 532 };
-function fire(tx, ty) {
-  const S = M.shot;
-  S.target = { x: clamp(tx, 640 - tune.netHalf + 18, 640 + tune.netHalf - 18), y: clamp(ty, NET.top + 22, NET.bot - 14) };
-  S.fx = S.gx; M.phase = 'fly'; M.pt = 0; shotsSinceOpen++; sfx.stick();
+/** The 4 corners: 0 top left, 1 top right, 2 low left, 3 low right. */
+const spotXY = i => ({ x: 640 + (i % 2 ? 1 : -1) * tune.netHalf * 0.62, y: i < 2 ? NET.top + 62 : NET.bot - 52 });
+const spotAt = (x, y) => (y < (NET.top + NET.bot) / 2 ? 0 : 2) + (x >= 640 ? 1 : 0);
+/** Shoots at a corner with curve (-1..1). The goalie's dive and the outcome are drawn from rng() now. */
+function fire(spot, curve) {
+  const S = M.shot; S.spot = spot; S.curve = curve;
+  const reads = rng() < (S.right ? tune.keeperReadRight : tune.keeperReadWrong);
+  S.guess = reads ? spot : (spot + 1 + Math.floor(rng() * 3)) % 4;
+  const beatOdds = (S.right ? tune.beatRight : tune.beatWrong) + Math.min(1, Math.abs(curve)) * tune.curveBonus;
+  S.beat = S.guess === spot && rng() < beatOdds;
+  S.saved = S.guess === spot && !S.beat;
+  M.phase = 'fly'; M.pt = 0; sfx.stick();
+}
+/** A swipe: the corner it points at, and how much it bends (the puck's curve). */
+function swipeShot(sw) {
+  const a = sw[0], z = sw[sw.length - 1];
+  let ax = z.x, ay = z.y;
+  if (z.y > NET.bot) { // the finger stopped short of the net: carry the line on to it; a long swipe goes high
+    const dy = Math.min(-10, z.y - a.y);
+    ax = a.x + (z.x - a.x) * (400 - a.y) / dy; ay = z.y - a.y < -240 ? NET.top + 60 : NET.bot - 50;
+  }
+  const len = Math.hypot(z.x - a.x, z.y - a.y) || 1;
+  let dev = 0; // the farthest the finger strayed from a straight line, signed
+  for (const p of sw) { const d = ((p.x - a.x) * (z.y - a.y) - (p.y - a.y) * (z.x - a.x)) / len; if (Math.abs(d) > Math.abs(dev)) dev = d; }
+  fire(spotAt(ax, ay), clamp(-dev / len * tune.curveGain, -1, 1));
 }
 function result(textS, sub, good, kind = '') {
   M.phase = 'result'; M.pt = 0; M.banner = { text: textS, sub, good };
@@ -580,24 +594,22 @@ function updateMatch(dt) {
       break;
     case 'anim': stepScript(dt); break;
     case 'aim': {
-      const S = M.shot; S.t += dt;
-      S.gx = 640 + Math.sin(S.t * Math.PI * 2 * (S.right ? tune.goalieSpeedRight : tune.goalieSpeedWrong) * 0.5) * tune.netHalf * 0.62;
       const sw = swipes.shift();
-      if (sw) { // aim along the swipe, carried on up to the net
-        const a = sw[0], z = sw[sw.length - 1], dy = Math.min(-10, z.y - a.y);
-        fire(a.x + (z.x - a.x) * (NET.top + 120 - a.y) / dy, NET.top + 120);
-      } else if (tap && tap.y < 600) fire(tap.x, tap.y);
-      else if (pressed('Space') || pressed('Enter')) fire(640 + (S.gx < 640 ? 1 : -1) * tune.netHalf * 0.7, 400);
+      if (sw) swipeShot(sw);
+      else if (tap && tap.y > 200 && tap.y < 620) fire(spotAt(tap.x, tap.y), 0); // a tap: that corner, no curve
+      else for (let i = 0; i < 4; i++) if (pressed('Digit' + (i + 1))) { fire(i, 0); break; }
       break;
     }
     case 'fly': {
       const S = M.shot; S.k = clamp(M.pt / tune.shotFlight, 0, 1);
-      if (S.right) { S.t += dt; S.gx = 640 + Math.sin(S.t * Math.PI * 2 * tune.goalieSpeedRight * 0.5) * tune.netHalf * 0.62; }
-      else S.gx = lerp(S.fx, S.target.x, tune.goalieReactWrong * ease(S.k));
+      S.dive = ease(clamp((M.pt - tune.diveDelay) / tune.diveTime, 0, 1));
       if (S.k >= 1) {
-        const reach = S.right ? tune.goalieReachRight : tune.goalieReachWrong;
-        if (Math.abs(S.gx - S.target.x) < reach) { S.saved = true; sfx.save(); result('SAVED!', 'The Grinch goalie got it', false); }
-        else { S.saved = false; M.score.us++; result('GOAL!!!', 'Milan scores!', true, 'goal'); }
+        S.dive = 1;
+        if (S.saved) { sfx.save(); result('SAVED!', SAVE_NAME[S.spot] + ' by the Grinch', false); }
+        else {
+          M.score.us++;
+          result('GOAL!!!', S.beat ? 'Too fast for the goalie!' : Math.abs(S.curve) > 0.3 ? 'What a curve!' : 'Milan scores!', true, 'goal');
+        }
       }
       break;
     }
@@ -696,33 +708,96 @@ function drawShotView() {
   ctx.strokeStyle = 'rgba(120,130,160,0.55)'; ctx.lineWidth = 1.5;
   for (let x = L; x <= R; x += 24) { ctx.beginPath(); ctx.moveTo(x, NET.top); ctx.lineTo(x, NET.bot); ctx.stroke(); }
   for (let y = NET.top; y <= NET.bot; y += 24) { ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
-  if (M.phase === 'result' && !S.saved) { const gr = ctx.createRadialGradient(S.target.x, S.target.y, 4, S.target.x, S.target.y, 90); gr.addColorStop(0, 'rgba(255,214,0,0.8)'); gr.addColorStop(1, 'rgba(255,214,0,0)'); ctx.fillStyle = gr; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top); }
+  if (M.phase === 'result' && !S.saved) { const T = spotXY(S.spot), gr = ctx.createRadialGradient(T.x, T.y, 4, T.x, T.y, 90); gr.addColorStop(0, 'rgba(255,214,0,0.8)'); gr.addColorStop(1, 'rgba(255,214,0,0)'); ctx.fillStyle = gr; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top); }
   ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 12; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(L, NET.bot); ctx.lineTo(L, NET.top); ctx.lineTo(R, NET.top); ctx.lineTo(R, NET.bot); ctx.stroke();
-  // the Grinch goalie, facing Milan
-  const goalie = { kit: KITS.grinchG, x: S.gx, y: NET.bot + 18, face: S.gx < 640 ? 1 : -1 };
-  drawPlayer(goalie, 2.5, { dizzy: S.right });
-  // puck: on Milan's stick, in flight, or where it ended
-  let px = 640, py = 668, ps = 2.4;
-  if (S.target && M.phase !== 'aim') {
-    const k = M.phase === 'fly' ? S.k : 1;
-    px = lerp(640, S.target.x, k); py = lerp(668, S.target.y, k) - Math.sin(Math.PI * k) * 40; ps = lerp(2.4, 1.4, k);
-    if (M.phase === 'result' && S.saved) { px = S.target.x + (S.target.x > S.gx ? 60 : -60); py = NET.bot + 40; }
+  if (M.phase === 'aim') { // the 4 corners to aim at
+    const pulse = Math.sin(clock.now() * 4) * 4;
+    for (let i = 0; i < 4; i++) {
+      const p = spotXY(i);
+      ctx.fillStyle = 'rgba(255,214,0,0.18)'; ctx.beginPath(); ctx.arc(p.x, p.y, 38 + pulse, 0, 7); ctx.fill();
+      ctx.setLineDash([10, 8]); ctx.strokeStyle = 'rgba(230,170,0,0.95)'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // puck: on Milan's stick, in flight (bowing with its curve), or where it ended
+  const pk = k => {
+    const T = spotXY(S.spot);
+    return { x: lerp(640, T.x, k) + S.curve * tune.bulgePx * 4 * k * (1 - k), y: lerp(668, T.y, k) - Math.sin(Math.PI * k) * 30, s: lerp(2.4, 1.4, k) };
+  };
+  let P = { x: 640, y: 668, s: 2.4 };
+  if (M.phase !== 'aim') {
+    P = pk(M.phase === 'fly' ? S.k : 1);
+    if (M.phase === 'result' && S.saved) { // caught in the glove, knocked aside by the blocker, or dropped off a pad
+      const T = spotXY(S.spot);
+      P = S.spot === 1 ? null : S.spot === 0 ? { x: T.x - 150, y: T.y + 40, s: 1.5 } : { x: T.x + (T.x > 640 ? -60 : 60), y: NET.bot + 60, s: 1.7 };
+    }
+  }
+  const inNet = M.phase === 'result' && !S.saved;
+  if (inNet) drawPuck(P.x, P.y, P.s); // behind the goalie, in the net
+  drawGoalie(S);
+  if (M.phase === 'fly' && Math.abs(S.curve) > 0.12) { // the spin: a fading yellow trail
+    for (let j = 5; j >= 1; j--) {
+      const q = pk(Math.max(0, S.k - j * 0.045));
+      ctx.globalAlpha = 0.5 - j * 0.08; ctx.fillStyle = '#ffd600'; ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 5.5 * q.s, 0, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (Math.abs(S.curve) > 0.3) textO('CURVE!', P.x + (S.curve > 0 ? 70 : -70), P.y - 30, 30, '#ffd600');
   }
   if (M.phase === 'aim') { // Milan's stick blade, yellow tape
     ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(700, 684); ctx.lineTo(900, 600); ctx.stroke();
     ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 14; ctx.stroke();
     blob('#ffd600', () => ctx.roundRect(606, 672, 104, 26, 8), 3);
   }
-  drawPuck(px, py, ps);
+  if (!inNet && P) drawPuck(P.x, P.y, P.s);
   if (M.phase === 'aim') {
-    textO(S.right ? 'The goalie is dizzy! Tap the net to shoot!' : 'Quick goalie! Tap where he isn\'t!', 640, 120, 36, S.right ? '#a5ff9e' : '#fff');
-    if (S.hint) {
-      const t = (clock.now() % 1.6) / 1.6, hx = S.gx < 640 ? R - 90 : L + 90;
-      ctx.strokeStyle = 'rgba(255,214,0,0.9)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hx, 360, 20 + t * 26, 0, 7); ctx.stroke();
-      drawHand(hx, 362 + (1 - t) * 30, 1);
-    }
+    textO(S.right ? 'The goalie is dizzy! Pick a corner!' : 'Pick a corner!', 640, 110, 38, S.right ? '#a5ff9e' : '#fff');
+    textO('Tap a corner, or swipe with a bend to curve the puck', 640, 160, 24, '#fff');
   }
+}
+/** Which save the goalie makes on each corner (screen left is his blocker side, right his glove). */
+const SAVE_NAME = ['Blocker save', 'Glove save', 'Pad save', 'Pad save'];
+/** The Grinch goalie, facing Milan. He stands still until the shot, then makes a hockey save toward
+ *  the corner he guessed: blocker (top left), glove (top right) or a pad kicked out (low corners).
+ *  When the shot beats him in his own corner, he gets there a little short. */
+function drawGoalie(S) {
+  const K = KITS.grinchG, g = S.guess, d = g < 0 ? 0 : S.dive * (S.beat ? 0.75 : 1);
+  const T = g < 0 ? null : spotXY(g), side = g % 2 ? 1 : -1, low = g >= 2;
+  const lean = g < 0 ? 0 : side * 22 * d, cx = 640 + lean, B = NET.bot;
+  // leg pads: each stands upright; the pad on a low shot's side kicks out flat toward that corner
+  const pad = (s) => {
+    const kick = low && s === side ? d : 0;
+    const hx = lerp(640 + s * 38, T ? T.x + s * -20 : 640, kick), hy = lerp(B - 75, B - 40, kick);
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(s * 1.35 * kick);
+    blob('#fafafa', () => ctx.roundRect(-28, -75, 56, 150, 18), 4);
+    ctx.fillStyle = K.jersey; ctx.fillRect(-26, -40, 52, 12); ctx.fillRect(-26, 20, 52, 12);
+    ctx.restore();
+  };
+  ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(640, B + 8, 130, 16, 0, 0, 7); ctx.fill();
+  pad(-1); pad(1);
+  // hands: blocker (screen left) and glove (screen right), reaching for the top corners
+  const rest = { bl: { x: cx - 100, y: B - 175 }, gl: { x: cx + 100, y: B - 175 } };
+  const bl = g === 0 ? { x: lerp(rest.bl.x, T.x + 10, d), y: lerp(rest.bl.y, T.y, d) } : rest.bl;
+  const gl = g === 1 ? { x: lerp(rest.gl.x, T.x - 10, d), y: lerp(rest.gl.y, T.y, d) } : rest.gl;
+  // stick, from the blocker hand down to the blade between the pads
+  ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(bl.x, bl.y + 20); ctx.lineTo(cx - 20, B - 10); ctx.stroke();
+  ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 9; ctx.stroke();
+  blob('#5d4037', () => ctx.roundRect(cx - 70, B - 22, 120, 20, 6), 3);
+  // body, arms and head
+  for (const [hand, sx] of [[bl, -1], [gl, 1]]) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(cx + sx * 55, B - 225); ctx.lineTo(hand.x, hand.y); ctx.stroke();
+    ctx.strokeStyle = K.jersey; ctx.lineWidth = 23; ctx.stroke();
+  }
+  blob(K.jersey, () => ctx.roundRect(cx - 68, B - 250, 136, 118, 26), 4);
+  ctx.fillStyle = K.dark; ctx.fillRect(cx - 66, B - 160, 132, 12);
+  textO('G', cx, B - 200, 46, K.numC, 'center', K.dark);
+  drawHead('grinch', cx, B - 282, 2.3, K, { face: 0, mask: true });
+  // blocker: a white board on the back of the hand
+  blob('#fafafa', () => ctx.roundRect(bl.x - 30, bl.y - 38, 60, 76, 10), 4);
+  ctx.fillStyle = K.jersey; ctx.fillRect(bl.x - 26, bl.y - 8, 52, 10);
+  // glove: a big catching mitt
+  blob('#fafafa', () => ctx.ellipse(gl.x, gl.y, 38, 42, 0, 0, 7), 4);
+  blob(K.jersey, () => ctx.ellipse(gl.x, gl.y + 4, 22, 26, 0, 0, 7), 3);
+  if (S.right && d === 0) drawDizzy(cx, B - 345, 2.2);
 }
 function drawMatch() {
   if (M.view === 'shot') drawShotView(); else drawRinkView();

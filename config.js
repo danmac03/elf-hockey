@@ -31,13 +31,20 @@ window.CONFIG = {
 
   // --- Milan's shot (logical pixels; the screen is 1280 x 720) ---
   netHalf: { value: 270, min: 150, max: 400, step: 10 },      // half the width of the Grinch net on the shot screen
-  goalieReachRight: { value: 62, min: 20, max: 200, step: 2 }, // dizzy goalie: how far his pads stop a puck
-  goalieReachWrong: { value: 105, min: 20, max: 250, step: 5 },
-  goalieSpeedRight: { value: 0.55, min: 0, max: 3, step: 0.05 }, // side-to-side sways per second
-  goalieSpeedWrong: { value: 1.0, min: 0, max: 3, step: 0.05 },
-  goalieReactWrong: { value: 0.45, min: 0, max: 1, step: 0.05 }, // share of the way he slides toward the shot (quick goalie)
-  shotFlight: { value: 0.45, min: 0.2, max: 1.5, step: 0.05 },  // seconds from stick to net
-  tutorialShots: { value: 1, min: 0, max: 5, step: 1 },        // first shots after opening the game show the hand
+  // The goalie stands still in the middle; when Milan shoots at one of the 4 corners he dives to a
+  // corner. If he picks Milan's corner, the shot can still beat him (better after a right answer,
+  // better with curve). Goal chance, no curve: right 0.75 + 0.25 * 0.3 = 0.83; wrong 0.5 + 0.5 * 0.1 = 0.55.
+  // Full curve adds 0.25 * 0.3 = 0.08 (right) or 0.5 * 0.3 = 0.15 (wrong).
+  keeperReadRight: { value: 0.25, min: 0, max: 1, step: 0.05 },  // chance he dives to Milan's corner after a right answer (0.25 = pure guess)
+  keeperReadWrong: { value: 0.5, min: 0, max: 1, step: 0.05 },   // ... after a wrong answer
+  beatRight: { value: 0.3, min: 0, max: 1, step: 0.05 },         // he guessed the corner, but the shot still goes in (right answer)
+  beatWrong: { value: 0.1, min: 0, max: 1, step: 0.05 },         // ... (wrong answer)
+  curveBonus: { value: 0.3, min: 0, max: 1, step: 0.05 },        // full curve adds this to the beat chance
+  curveGain: { value: 2.4, min: 0.5, max: 5, step: 0.1 },        // how much a bent swipe counts as curve
+  bulgePx: { value: 110, min: 0, max: 250, step: 10 },           // how wide a full-curve puck bows on its way
+  diveDelay: { value: 0.08, min: 0, max: 0.4, step: 0.02 },      // seconds after the shot before the goalie moves
+  diveTime: { value: 0.3, min: 0.1, max: 1, step: 0.05 },        // seconds his dive takes
+  shotFlight: { value: 0.5, min: 0.2, max: 1.5, step: 0.05 },    // seconds from stick to net
 
   // --- Timing ---
   beat: { value: 0.9, min: 0.3, max: 2, step: 0.05 },          // seconds a skate or pass animation takes
