@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // Keeps a copy of the game on the phone, so it opens with no internet.
 // Network first (so a new version arrives as soon as there is Wi-Fi), the saved copy otherwise.
-const CACHE = 'elf-hockey-20261216224106';
+const CACHE = 'elf-hockey-20261216224740';
 const FILES = ['./', 'index.html', 'config.js', 'game.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'parent.html', 'parent.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

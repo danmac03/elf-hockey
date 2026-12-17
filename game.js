@@ -167,7 +167,7 @@ const STR = {
     plus: 'plus', minus: 'minus', times: 'times', makes: (a, op, t) => `${a} ${op} what makes ${t}?`,
     mv_pass: 'PASS', mv_deke: 'DEKE', mv_shoot: 'SHOOT', mv_poke: 'POKE-CHECK', mv_save: 'SAVE',
     h_pass: 'Get it right to pass to Pedro!', h_deke: 'Get it right to skate past the Grinch!', h_shoot: 'Get it right to make the goalie dizzy!',
-    h_poke: 'Get it right to steal the puck!', h_save: 'Get it right to see where he will shoot!',
+    h_poke: 'Get it right to steal the puck!', h_save: 'Get it right for a better chance to stop it!',
     yourPuck: 'YOUR PUCK!', theyAttack: 'GRINCHES ATTACK!', attackN: (n, t) => `Attack ${n} of ${t}`, overtime: 'Overtime! Tied game',
     praise: ['Yes!', 'Great!', 'Super!', 'You got it!'], its: n => `It's ${n}`, yes: 'YES!', itsShow: n => `It's ${n}!`,
     intercepted: 'INTERCEPTED!', interceptedSub: 'A Grinch grabbed the pass', stolen: 'STOLEN!', stolenSub: 'The Grinch took the puck',
@@ -176,8 +176,8 @@ const STR = {
     goal: 'GOAL!!!', goalSay: 'Goal!', tooFast: 'Too fast for the goalie!', whatCurve: 'What a curve!', milanScores: 'Milan scores!', curve: 'CURVE!',
     dizzyPick: 'The goalie is dizzy! Pick a corner!', pick: 'Pick a corner!', pickTip: 'Tap a corner, or swipe with a bend to curve the puck',
     shootSay: 'Pick a corner and shoot!',
-    gWatch: 'Watch the Grinch! Tap a corner to save!', gQuick: 'Be quick! Tap a corner to save!', gAim: 'He is aiming here!',
-    gSaySeen: 'Watch! He is aiming there!', gSayQuick: 'Be quick!', save: 'SAVE!', saveBy: s => `${s} by Milan!`, stretch: 'What a stretch!',
+   
+    save: 'SAVE!', saveBy: s => `${s} by Milan!`,
     gSaves: ['Blocker save', 'Glove save', 'Pad save', 'Pad save'],
     grinches: 'GRINCHES', final: 'FINAL SCORE', win: 'MILAN WINS THE CUP!', tie: 'A TIE! GREAT GAME!', lose: 'The Grinches won this time!',
     rightOf: (r, t) => `${r} right answers out of ${t}`, again: 'PLAY AGAIN', menu: 'MENU',
@@ -192,7 +192,7 @@ const STR = {
     plus: 'plus', minus: 'moins', times: 'fois', makes: (a, op, t) => `${a} ${op} combien égale ${t} ?`,
     mv_pass: 'PASSE', mv_deke: 'FEINTE', mv_shoot: 'LANCER', mv_poke: 'VOLE-LA', mv_save: 'ARRÊT',
     h_pass: 'Bonne réponse : passe à Pedro !', h_deke: 'Bonne réponse : tu déjoues le Grinch !', h_shoot: 'Bonne réponse : le gardien est étourdi !',
-    h_poke: 'Bonne réponse : tu voles la rondelle !', h_save: 'Bonne réponse : tu vois où il va lancer !',
+    h_poke: 'Bonne réponse : tu voles la rondelle !', h_save: "Bonne réponse : plus de chances d'arrêter !",
     yourPuck: 'À TOI LA RONDELLE !', theyAttack: 'LES GRINCH ATTAQUENT !', attackN: (n, t) => `Attaque ${n} sur ${t}`, overtime: 'Prolongation ! Égalité',
     praise: ['Oui !', 'Bravo !', 'Super !', 'Bien joué !'], its: n => `C'est ${n}`, yes: 'OUI !', itsShow: n => `C'est ${n} !`,
     intercepted: 'INTERCEPTÉE !', interceptedSub: 'Un Grinch a pris la passe', stolen: 'VOLÉE !', stolenSub: 'Le Grinch a pris la rondelle',
@@ -201,8 +201,8 @@ const STR = {
     goal: 'BUT !!!', goalSay: 'But !', tooFast: 'Trop rapide pour le gardien !', whatCurve: 'Quel effet !', milanScores: 'Milan compte !', curve: 'EFFET !',
     dizzyPick: 'Le gardien est étourdi ! Choisis un coin !', pick: 'Choisis un coin !', pickTip: "Touche un coin, ou glisse en courbe pour donner de l'effet",
     shootSay: 'Choisis un coin et lance !',
-    gWatch: 'Regarde le Grinch ! Touche un coin pour arrêter !', gQuick: 'Vite ! Touche un coin pour arrêter !', gAim: 'Il vise ici !',
-    gSaySeen: 'Regarde ! Il vise là !', gSayQuick: 'Vite !', save: 'ARRÊT !', saveBy: s => `${s} de Milan !`, stretch: 'Quel étirement !',
+   
+    save: 'ARRÊT !', saveBy: s => `${s} de Milan !`,
     gSaves: ['Arrêt du bouclier', 'Arrêt de la mitaine', 'Arrêt de la jambière', 'Arrêt de la jambière'],
     grinches: 'GRINCH', final: 'POINTAGE FINAL', win: 'MILAN GAGNE LA COUPE !', tie: 'ÉGALITÉ ! BEAU MATCH !', lose: 'Les Grinch ont gagné cette fois !',
     rightOf: (r, t) => `${r} bonnes réponses sur ${t}`, again: 'REJOUER', menu: 'MENU',
@@ -492,6 +492,7 @@ function startPossession() {
 const curMove = () => MOVES[M.side][M.move];
 function ask() {
   const mv = curMove();
+  if (mv === 'save') { M.view = 'goalie'; M.save = null; } // Milan in goal, the shooter in front of him
   M.q = makeQuestion(level, MOVE[mv].tier, M.adj); M.phase = 'ask'; M.pt = 0; M.pick = -1; M.askedAt = performance.now();
   say(M.q.line);
 }
@@ -609,29 +610,20 @@ function swipeShot(sw) {
   for (const p of sw) { const d = ((p.x - a.x) * (z.y - a.y) - (p.y - a.y) * (z.x - a.x)) / len; if (Math.abs(d) > Math.abs(dev)) dev = d; }
   fire(spotAt(ax, ay), clamp(-dev / len * tune.curveGain, -1, 1));
 }
-// ---- Milan in goal: a Grinch shoots at one of the 4 corners; Milan taps a corner to save ----
-/** After the SAVE question. A right answer shows where the Grinch aims and slows his shot. */
+// ---- Milan in goal: the SAVE question is asked on the goalie view; the answer sets the odds ----
+/** After the SAVE answer. The Grinch shoots at a random corner; whether Milan stops it comes from the
+ *  odds (better after a right answer). On a save he reaches that corner; otherwise he goes the wrong
+ *  way, or gets there a little short. Milan does not pick anything. */
 function beginGoalie(right) {
   M.view = 'goalie'; M.phase = 'gwind'; M.pt = 0;
-  M.save = { right, target: Math.floor(rng() * 4), pick: -1, pickT: 0, k: 0, saved: false, stretch: false };
-  say(right ? T('gSaySeen') : T('gSayQuick'));
+  const target = Math.floor(rng() * 4), saved = rng() < (right ? tune.saveRight : tune.saveWrong);
+  let pose = target, short = false;
+  if (!saved) { if (rng() < 0.5) short = true; else pose = (target + 1 + Math.floor(rng() * 3)) % 4; }
+  M.save = { right, target, pose, short, saved, k: 0, dive: 0 };
 }
-/** Milan moves to a corner: free to change during the wind-up, one try once the puck is flying. */
-function pickSave(i) {
-  const G = M.save;
-  if (G.pick === i || (M.phase === 'gfly' && G.pick >= 0)) return;
-  G.pick = i; G.pickT = clock.now(); sfx.skate();
-}
-function goalieInput(tap) {
-  if (tap && tap.y > 200 && tap.y < 620) pickSave(spotAt(tap.x, tap.y));
-  for (let i = 0; i < 4; i++) if (pressed('Digit' + (i + 1))) pickSave(i);
-}
-/** The puck arrives: right corner saves (bar a small slip); the corner next to it can be a stretch save. */
 function resolveSave() {
-  const G = M.save, t = G.target, p = G.pick, near = p >= 0 && ((p ^ t) === 1 || (p ^ t) === 2); // same row or same column
-  if (p === t) G.saved = rng() >= (G.right ? tune.gSlipRight : tune.gSlipWrong);
-  else if (near) G.saved = G.stretch = rng() < (G.right ? tune.gStretchRight : tune.gStretchWrong);
-  if (G.saved) { sfx.save(); confetti(640, 320, 50); result(T('save'), G.stretch ? T('stretch') : T('saveBy', T('gSaves')[p]), true); say(T('save')); }
+  const G = M.save;
+  if (G.saved) { sfx.save(); confetti(640, 320, 50); result(T('save'), T('saveBy', T('gSaves')[G.pose]), true); say(T('save')); }
   else { M.score.them++; result(T('grinchGoal'), T('grinchGoalSub'), false, 'them'); }
 }
 
@@ -700,14 +692,13 @@ function updateMatch(dt) {
       break;
     }
     case 'gwind': // the Grinch winds up
-      goalieInput(tap);
-      if (M.pt >= (M.save.right ? tune.gWindRight : tune.gWindWrong)) { M.phase = 'gfly'; M.pt = 0; sfx.stick(); }
+      if (M.pt >= tune.gWind) { M.phase = 'gfly'; M.pt = 0; sfx.stick(); }
       break;
     case 'gfly': {
       const G = M.save;
-      goalieInput(tap);
-      G.k = clamp(M.pt / (G.right ? tune.gFlightRight : tune.gFlightWrong), 0, 1);
-      if (G.k >= 1) resolveSave();
+      G.k = clamp(M.pt / tune.gFlight, 0, 1);
+      G.dive = ease(clamp((M.pt - tune.diveDelay) / tune.diveTime, 0, 1));
+      if (G.k >= 1) { G.dive = 1; resolveSave(); }
       break;
     }
     case 'result':
@@ -900,50 +891,35 @@ function drawGoalie(o) {
   blob(K.jersey, () => ctx.ellipse(gl.x, gl.y + 4, 22, 26, 0, 0, 7), 3);
   if (o.dizzy) drawDizzy(cx, B - 345, 2.2);
 }
-/** Milan's net, seen from the Grinch shooter: Milan in goal, the 4 corners, the hint, the puck. */
+/** Milan's net, seen from the Grinch shooter: Milan in goal, the puck on the Grinch's stick, then
+ *  the shot and Milan's save (or not). The SAVE question is drawn over this view. */
 function drawGoalieView() {
-  const G = M.save, res = M.phase === 'result', tg = spotXY(G.target);
+  const G = M.save, shot = G && (M.phase === 'gfly' || M.phase === 'result'), res = M.phase === 'result' && G;
+  const tg = G ? spotXY(G.target) : null;
   drawArena(false, res && !G.saved ? tg : null, '239,83,80');
-  if (!res) { // the corners Milan can cover; his pick is filled in
-    for (let i = 0; i < 4; i++) {
-      const p = spotXY(i), on = i === G.pick;
-      ctx.fillStyle = on ? 'rgba(255,214,0,0.45)' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(p.x, p.y, 40, 0, 7); ctx.fill();
-      ctx.setLineDash([10, 8]); ctx.strokeStyle = on ? '#e6a800' : 'rgba(80,100,140,0.8)'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
-    }
-  }
-  const hint = G.right && M.phase === 'gwind' && M.pt > tune.gHintAt;
-  if (hint) { // the right answer's reward: where he is aiming
-    const pulse = 0.5 + Math.sin(clock.now() * 10) * 0.5;
-    ctx.setLineDash([14, 10]); ctx.strokeStyle = `rgba(229,57,53,${0.5 + pulse * 0.4})`; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(640, 660); ctx.lineTo(tg.x, tg.y); ctx.stroke(); ctx.setLineDash([]);
-    ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(tg.x, tg.y, 46 + pulse * 8, 0, 7); ctx.stroke();
-    textO(T('gAim'), tg.x, tg.y - 72, 28, '#ffcdd2', 'center', '#7f0000');
-  }
-  // the puck: on the Grinch's stick, flying, then in the net or stopped
   let P = { x: 640, y: 668, s: 2.4 };
-  if (M.phase === 'gfly' || res) {
+  if (shot) {
     const k = M.phase === 'gfly' ? G.k : 1;
     P = { x: lerp(640, tg.x, k), y: lerp(668, tg.y, k) - Math.sin(Math.PI * k) * 30, s: lerp(2.4, 1.4, k) };
-    if (res && G.saved) P = G.pick === 1 && !G.stretch ? null : { x: tg.x + (tg.x > 640 ? 130 : -130), y: NET.bot + 55, s: 1.6 }; // caught, or knocked away
+    if (res && G.saved) P = G.pose === 1 ? null : { x: tg.x + (tg.x > 640 ? 130 : -130), y: NET.bot + 55, s: 1.6 }; // caught, or knocked away
   }
   const inNet = res && !G.saved;
   if (inNet) drawPuck(P.x, P.y, P.s);
-  drawGoalie({ kit: KITS.milanG, pose: G.pick, d: G.pick < 0 ? 0 : ease(clamp((clock.now() - G.pickT) / 0.18, 0, 1)) });
-  if (M.phase === 'gwind') { // the Grinch's stick, purple tape, rocking as he winds up
-    const w = Math.sin(clock.now() * 9) * 10;
+  drawGoalie({ kit: KITS.milanG, pose: shot ? G.pose : -1, d: shot ? G.dive * (G.short ? 0.6 : 1) : 0 });
+  if (!shot) { // the Grinch's stick, purple tape, rocking as he gets ready
+    const w = Math.sin(clock.now() * 9) * (M.phase === 'gwind' ? 10 : 4);
     ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(574 + w, 684); ctx.lineTo(380 + w, 590); ctx.stroke();
     ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 14; ctx.stroke();
     blob('#7b2cbf', () => ctx.roundRect(570 + w, 672, 104, 26, 8), 3);
     P.x += w * 0.3;
   }
   if (!inNet && P) drawPuck(P.x, P.y, P.s);
-  if (!res) textO(G.right ? T('gWatch') : T('gQuick'), 640, 120, 36, G.right ? '#a5ff9e' : '#fff');
 }
 function drawMatch() {
   if (M.view === 'shot') drawShotView(); else if (M.view === 'goalie') drawGoalieView(); else drawRinkView();
   drawScoreboard();
   if (M.phase === 'intro') drawBanner(M.introText, M.introSub, M.side === 'us');
-  if (M.view === 'rink' && (M.phase === 'ask' || M.phase === 'feedback')) { drawCard(); drawAnswers(); }
+  if (M.phase === 'ask' || M.phase === 'feedback') { drawCard(); drawAnswers(); } // on the rink, or on the goalie view for SAVE
   else if (M.view === 'rink' && M.phase !== 'result') drawMoveChips();
   if (M.phase === 'result' && M.banner) drawBanner(M.banner.text, M.banner.sub, M.banner.good);
 }
