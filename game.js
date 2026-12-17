@@ -158,39 +158,100 @@ const sfx = {
   win() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'square', 0.12, i * 0.13)); noise(2.5, 0.45, 900); },
 };
 
+// ---- Language: English or French, picked with the flags on the menu -------------------------
+let lang = store.get('lang', 'en') === 'fr' ? 'fr' : 'en';
+const STR = {
+  en: {
+    levels: ['Rookie', 'Junior', 'Pro', 'Star', 'Legend'], count: 'count',
+    howMany: 'How many pucks?', after: n => `What comes after ${n}?`, afterSay: n => `What number comes after ${n}?`,
+    plus: 'plus', minus: 'minus', times: 'times', makes: (a, op, t) => `${a} ${op} what makes ${t}?`,
+    mv_pass: 'PASS', mv_deke: 'DEKE', mv_shoot: 'SHOOT', mv_poke: 'POKE-CHECK', mv_save: 'SAVE',
+    h_pass: 'Get it right to pass to Pedro!', h_deke: 'Get it right to skate past the Grinch!', h_shoot: 'Get it right to make the goalie dizzy!',
+    h_poke: 'Get it right to steal the puck!', h_save: 'Get it right to see where he will shoot!',
+    yourPuck: 'YOUR PUCK!', theyAttack: 'GRINCHES ATTACK!', attackN: (n, t) => `Attack ${n} of ${t}`, overtime: 'Overtime! Tied game',
+    praise: ['Yes!', 'Great!', 'Super!', 'You got it!'], its: n => `It's ${n}`, yes: 'YES!', itsShow: n => `It's ${n}!`,
+    intercepted: 'INTERCEPTED!', interceptedSub: 'A Grinch grabbed the pass', stolen: 'STOLEN!', stolenSub: 'The Grinch took the puck',
+    pokeSub: 'Great poke-check, Milan!', grinchGoal: 'GRINCH GOAL', grinchGoalSub: 'They scored. Get it back!',
+    saved: 'SAVED!', savedBy: s => `${s} by the Grinch`, saves: ['Blocker save', 'Glove save', 'Pad save', 'Pad save'],
+    goal: 'GOAL!!!', goalSay: 'Goal!', tooFast: 'Too fast for the goalie!', whatCurve: 'What a curve!', milanScores: 'Milan scores!', curve: 'CURVE!',
+    dizzyPick: 'The goalie is dizzy! Pick a corner!', pick: 'Pick a corner!', pickTip: 'Tap a corner, or swipe with a bend to curve the puck',
+    shootSay: 'Pick a corner and shoot!',
+    gWatch: 'Watch the Grinch! Tap a corner to save!', gQuick: 'Be quick! Tap a corner to save!', gAim: 'He is aiming here!',
+    gSaySeen: 'Watch! He is aiming there!', gSayQuick: 'Be quick!', save: 'SAVE!', saveBy: s => `${s} by Milan!`, stretch: 'What a stretch!',
+    gSaves: ['Blocker save', 'Glove save', 'Pad save', 'Pad save'],
+    grinches: 'GRINCHES', final: 'FINAL SCORE', win: 'MILAN WINS THE CUP!', tie: 'A TIE! GREAT GAME!', lose: 'The Grinches won this time!',
+    rightOf: (r, t) => `${r} right answers out of ${t}`, again: 'PLAY AGAIN', menu: 'MENU',
+    winSay: 'You win the cup!', tieSay: 'A tie! Great game!', loseSay: 'The Grinches won this time. Try again!',
+    vs: 'Milan vs the Grinches', subtitle: 'Milan vs the Grinches · every move is a maths question', mathsLevel: 'Maths level',
+    voiceOn: 'Voice: ON', voiceOff: 'Voice: OFF', play: 'PLAY!', madeBy: 'Made by Pedro & Rodrigo', tapStart: 'TAP TO START',
+    levelSay: n => `${n} level`, voiceSay: 'Voice on', langSay: 'English', parents: 'Parents',
+  },
+  fr: {
+    levels: ['Recrue', 'Junior', 'Pro', 'Étoile', 'Légende'], count: 'compter',
+    howMany: 'Combien de rondelles ?', after: n => `Qu'est-ce qui vient après ${n} ?`, afterSay: n => `Quel nombre vient après ${n} ?`,
+    plus: 'plus', minus: 'moins', times: 'fois', makes: (a, op, t) => `${a} ${op} combien égale ${t} ?`,
+    mv_pass: 'PASSE', mv_deke: 'FEINTE', mv_shoot: 'LANCER', mv_poke: 'VOLE-LA', mv_save: 'ARRÊT',
+    h_pass: 'Bonne réponse : passe à Pedro !', h_deke: 'Bonne réponse : tu déjoues le Grinch !', h_shoot: 'Bonne réponse : le gardien est étourdi !',
+    h_poke: 'Bonne réponse : tu voles la rondelle !', h_save: 'Bonne réponse : tu vois où il va lancer !',
+    yourPuck: 'À TOI LA RONDELLE !', theyAttack: 'LES GRINCH ATTAQUENT !', attackN: (n, t) => `Attaque ${n} sur ${t}`, overtime: 'Prolongation ! Égalité',
+    praise: ['Oui !', 'Bravo !', 'Super !', 'Bien joué !'], its: n => `C'est ${n}`, yes: 'OUI !', itsShow: n => `C'est ${n} !`,
+    intercepted: 'INTERCEPTÉE !', interceptedSub: 'Un Grinch a pris la passe', stolen: 'VOLÉE !', stolenSub: 'Le Grinch a pris la rondelle',
+    pokeSub: 'Beau vol de rondelle, Milan !', grinchGoal: 'BUT DES GRINCH', grinchGoalSub: 'Ils ont compté. On se reprend !',
+    saved: 'ARRÊTÉ !', savedBy: s => `${s} du Grinch`, saves: ['Arrêt du bouclier', 'Arrêt de la mitaine', 'Arrêt de la jambière', 'Arrêt de la jambière'],
+    goal: 'BUT !!!', goalSay: 'But !', tooFast: 'Trop rapide pour le gardien !', whatCurve: 'Quel effet !', milanScores: 'Milan compte !', curve: 'EFFET !',
+    dizzyPick: 'Le gardien est étourdi ! Choisis un coin !', pick: 'Choisis un coin !', pickTip: "Touche un coin, ou glisse en courbe pour donner de l'effet",
+    shootSay: 'Choisis un coin et lance !',
+    gWatch: 'Regarde le Grinch ! Touche un coin pour arrêter !', gQuick: 'Vite ! Touche un coin pour arrêter !', gAim: 'Il vise ici !',
+    gSaySeen: 'Regarde ! Il vise là !', gSayQuick: 'Vite !', save: 'ARRÊT !', saveBy: s => `${s} de Milan !`, stretch: 'Quel étirement !',
+    gSaves: ['Arrêt du bouclier', 'Arrêt de la mitaine', 'Arrêt de la jambière', 'Arrêt de la jambière'],
+    grinches: 'GRINCH', final: 'POINTAGE FINAL', win: 'MILAN GAGNE LA COUPE !', tie: 'ÉGALITÉ ! BEAU MATCH !', lose: 'Les Grinch ont gagné cette fois !',
+    rightOf: (r, t) => `${r} bonnes réponses sur ${t}`, again: 'REJOUER', menu: 'MENU',
+    winSay: 'Tu gagnes la coupe !', tieSay: 'Égalité ! Beau match !', loseSay: 'Les Grinch ont gagné cette fois. Essaie encore !',
+    vs: 'Milan contre les Grinch', subtitle: 'Milan contre les Grinch · chaque jeu est une question de maths', mathsLevel: 'Niveau de maths',
+    voiceOn: 'Voix : OUI', voiceOff: 'Voix : NON', play: 'JOUER !', madeBy: 'Fait par Pedro et Rodrigo', tapStart: 'TOUCHE POUR COMMENCER',
+    levelSay: n => `Niveau ${n}`, voiceSay: 'Voix activée', langSay: 'Français', parents: 'Parents',
+  },
+};
+/** A piece of player-facing text in the chosen language; a function entry is called with args. */
+function T(key, ...args) { const v = key in STR[lang] ? STR[lang][key] : STR.en[key]; return typeof v === 'function' ? v(...args) : v; }
+
 // ---- Voice: questions are always written; read aloud when Voice is on -----------------------
 const synth = window.speechSynthesis || null;
 let voiceOn = store.get('voice', true), voice = null;
+/** The best installed voice for the language: a Canadian French voice first for French. */
 function pickVoice() {
   if (!synth) return;
-  const vs = synth.getVoices();
-  voice = vs.find(v => /^en[-_]US/i.test(v.lang) && /samantha|aria|jenny|google us|female/i.test(v.name))
-    || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  const vs = synth.getVoices(), is = re => v => re.test(v.lang);
+  voice = lang === 'fr'
+    ? vs.find(is(/^fr[-_]CA/i)) || vs.find(is(/^fr/i)) || null
+    : vs.find(v => /^en[-_]US/i.test(v.lang) && /samantha|aria|jenny|google us|female/i.test(v.name))
+      || vs.find(is(/^en[-_]US/i)) || vs.find(is(/^en/i)) || null;
 }
 if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice); }
+function setLang(l) { lang = l; store.set('lang', l); pickVoice(); }
 /** Reads a line aloud when Voice is on (or when asked with force, from the speaker button). */
 function say(line, force = false) {
   if (!synth || muted || (!voiceOn && !force)) return;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(line);
-  u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = 0.85; u.pitch = 1.1;
+  u.lang = voice ? voice.lang : (lang === 'fr' ? 'fr-CA' : 'en-US'); if (voice) u.voice = voice; u.rate = 0.85; u.pitch = 1.1;
   u.onend = u.onerror = () => { if (audio && audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); };
   synth.speak(u);
 }
 
 // ---- Maths: 15 steps of difficulty, 3 per level --------------------------------------------
-const LEVELS = [
-  { name: 'Rookie', ex: 'count' }, { name: 'Junior', ex: '3 + 4' }, { name: 'Pro', ex: '13 − 6' },
-  { name: 'Star', ex: '7 + ? = 10' }, { name: 'Legend', ex: '5 × 3' },
-];
-const Q = (text, line, ans, extra) => Object.assign({ text, line, ans }, extra || {});
-const add = (a, b) => Q(`${a} + ${b} = ?`, `${a} plus ${b}`, a + b);
-const sub = (a, b) => Q(`${a} − ${b} = ?`, `${a} minus ${b}`, a - b);
-const mul = (a, b) => Q(`${a} × ${b} = ?`, `${a} times ${b}`, a * b);
+const LEVEL_EX = [null, '3 + 4', '13 − 6', '7 + ? = 10', '5 × 3']; // Rookie's example is the word "count"
+/** A question: on-screen text, the line read aloud, the answer, and a language-free key for the parent page. */
+const Q = (text, line, ans, key, extra) => Object.assign({ text, line, ans, key }, extra || {});
+const add = (a, b) => Q(`${a} + ${b} = ?`, `${a} ${T('plus')} ${b}`, a + b, `${a}+${b}`);
+const sub = (a, b) => Q(`${a} − ${b} = ?`, `${a} ${T('minus')} ${b}`, a - b, `${a}-${b}`);
+const mul = (a, b) => Q(`${a} × ${b} = ?`, `${a} ${T('times')} ${b}`, a * b, `${a}x${b}`);
+const howMany = n => Q(T('howMany'), T('howMany'), n, `count ${n}`, { count: n });
+const missingAdd = (a, c) => Q(`${a} + ? = ${c}`, T('makes', a, T('plus'), c), c - a, `${a}+?=${c}`);
 const TIERS = [
-  () => { const n = ri(1, 5); return Q('How many pucks?', 'How many pucks?', n, { count: n }); },
-  () => { const n = ri(3, 10); return Q('How many pucks?', 'How many pucks?', n, { count: n }); },
-  () => { const n = ri(1, 19); return Q(`What comes after ${n}?`, `What number comes after ${n}?`, n + 1); },
+  () => howMany(ri(1, 5)),
+  () => howMany(ri(3, 10)),
+  () => { const n = ri(1, 19); return Q(T('after', n), T('afterSay', n), n + 1, `after ${n}`); },
   () => { const a = ri(1, 4); return add(a, ri(1, 5 - a)); },
   () => { const a = ri(1, 9); return add(a, ri(1, 10 - a)); },
   () => { const a = ri(3, 10); return sub(a, ri(1, a - 1)); },
@@ -198,10 +259,10 @@ const TIERS = [
   () => { const a = ri(5, 15); return add(a, ri(2, 20 - a)); },
   () => { const a = ri(11, 20); return sub(a, ri(2, 10)); },
   () => { const a = ri(2, 10); return add(a, a); },
-  () => { const t = rng() < 0.5 ? 10 : 20, a = t === 10 ? ri(1, 9) : ri(6, 19); return Q(`${a} + ? = ${t}`, `${a} plus what makes ${t}?`, t - a); },
+  () => { const t = rng() < 0.5 ? 10 : 20; return missingAdd(t === 10 ? ri(1, 9) : ri(6, 19), t); },
   () => {
-    if (rng() < 0.5) { const a = ri(2, 12), c = ri(a + 2, 20); return Q(`${a} + ? = ${c}`, `${a} plus what makes ${c}?`, c - a); }
-    const c = ri(8, 20), d = ri(1, c - 2); return Q(`${c} − ? = ${d}`, `${c} minus what makes ${d}?`, c - d);
+    if (rng() < 0.5) { const a = ri(2, 12); return missingAdd(a, ri(a + 2, 20)); }
+    const c = ri(8, 20), d = ri(1, c - 2); return Q(`${c} − ? = ${d}`, T('makes', c, T('minus'), d), c - d, `${c}-?=${d}`);
   },
   () => mul(ri(1, 10), pickR([2, 10])),
   () => mul(ri(1, 10), 5),
@@ -233,6 +294,7 @@ const KITS = {
   pedro: { jersey: '#2e9e44', dark: '#1b6b2c', num: 'P', numC: '#fff', pants: '#1b4d23', head: 'elf', hat: '#2e9e44', hatDark: '#1b6b2c' },
   rodrigo: { jersey: '#e53935', dark: '#a41f1c', num: 'R', numC: '#fff', pants: '#6d1210', head: 'elf', hat: '#e53935', hatDark: '#a41f1c', goalie: true },
   grinch: { jersey: '#7b2cbf', dark: '#4a148c', num: 'G', numC: '#c6ff5e', pants: '#2b0b4d', head: 'grinch' },
+  milanG: { jersey: '#ffd600', dark: '#c79a00', num: '14', numC: '#111', pants: '#222', head: 'kid', goalie: true },
   grinchG: { jersey: '#7b2cbf', dark: '#4a148c', num: 'G', numC: '#c6ff5e', pants: '#2b0b4d', head: 'grinch', goalie: true },
 };
 function makeActors() {
@@ -399,13 +461,7 @@ function drawFx() { for (const p of fx) { ctx.save(); ctx.translate(p.x, p.y); c
 
 // ---- The match ------------------------------------------------------------------------------
 const MOVES = { us: ['pass', 'deke', 'shoot'], them: ['poke', 'save'] };
-const MOVE = {
-  pass: { tier: 0, label: 'PASS', hint: 'Get it right to pass to Pedro!' },
-  deke: { tier: 1, label: 'DEKE', hint: 'Get it right to skate past the Grinch!' },
-  shoot: { tier: 2, label: 'SHOOT', hint: 'Get it right to make the goalie dizzy!' },
-  poke: { tier: 1, label: 'POKE-CHECK', hint: 'Get it right to steal the puck!' },
-  save: { tier: 2, label: 'SAVE', hint: 'Get it right to help Rodrigo save it!' },
-};
+const MOVE = { pass: { tier: 0 }, deke: { tier: 1 }, shoot: { tier: 2 }, poke: { tier: 1 }, save: { tier: 2 } }; // labels and hints: T('mv_' + m), T('h_' + m)
 const ANS = [0, 1, 2, 3].map(i => ({ x: 95 + i * 280, y: 572, w: 250, h: 124 }));
 const HOME = { x: 44, y: 34, r: 26 }, VOICE = { x: 1236, y: 34, r: 26 }, REPEAT = { x: 985, y: 115, r: 26 };
 let scene = 'start', level = clamp(store.get('level', tune.defaultLevel), 0, 4), trophies = store.get('trophies', 0);
@@ -429,25 +485,38 @@ function startPossession() {
   }
   P.from = P.to = null; M.view = 'rink'; M.move = 0; M.phase = 'intro'; M.pt = 0; M.q = null;
   const n = Math.min(tune.possessions, Math.floor(M.done / 2) + 1);
-  M.introSub = M.ot ? 'Overtime! Tied game' : `Attack ${n} of ${tune.possessions}`;
-  M.introText = M.side === 'us' ? 'YOUR PUCK!' : 'GRINCHES ATTACK!';
+  M.introSub = M.ot ? T('overtime') : T('attackN', n, tune.possessions);
+  M.introText = M.side === 'us' ? T('yourPuck') : T('theyAttack');
   sfx.whistle();
 }
 const curMove = () => MOVES[M.side][M.move];
 function ask() {
   const mv = curMove();
-  M.q = makeQuestion(level, MOVE[mv].tier, M.adj); M.phase = 'ask'; M.pt = 0; M.pick = -1;
+  M.q = makeQuestion(level, MOVE[mv].tier, M.adj); M.phase = 'ask'; M.pt = 0; M.pick = -1; M.askedAt = performance.now();
   say(M.q.line);
+}
+// ---- What the parent page reads: every answer and every match, kept on this device only ------
+const LOG_MAX = 3000, MATCH_MAX = 400;
+function logAnswer(q, got, ok) {
+  const log = store.get('log', []);
+  log.push({ t: Date.now(), lv: level, i: q.idx, k: q.key, a: q.ans, g: got, ok: ok ? 1 : 0, ms: Math.round(performance.now() - M.askedAt), l: lang });
+  store.set('log', log.slice(-LOG_MAX));
+}
+function logMatch() {
+  const list = store.get('matches', []);
+  list.push({ t: Date.now(), lv: level, us: M.score.us, them: M.score.them, r: M.stats.right, n: M.stats.total });
+  store.set('matches', list.slice(-MATCH_MAX));
 }
 function answer(i) {
   if (M.phase !== 'ask') return;
   const right = M.q.choices[i] === M.q.ans;
+  logAnswer(M.q, M.q.choices[i], right);
   M.pick = i; M.right = right; M.phase = 'feedback'; M.pt = 0; M.stats.total++;
   const range = Math.round(tune.adjustRange);
   if (right) { M.stats.right++; M.sw = 0; if (++M.sr >= tune.streakUp) { M.sr = 0; M.adj = Math.min(range, M.adj + 1); } }
   else { M.sr = 0; if (++M.sw >= tune.streakDown) { M.sw = 0; M.adj = Math.max(-range, M.adj - 1); } }
-  if (right) { sfx.right(); say(['Yes!', 'Great!', 'Super!', 'You got it!'][Math.floor(vrand() * 4)]); }
-  else { sfx.wrong(); say(`It's ${M.q.ans}`); }
+  if (right) { sfx.right(); say(T('praise')[Math.floor(vrand() * 4)]); }
+  else { sfx.wrong(); say(T('its', M.q.ans)); }
 }
 
 // Scripted moves: each step tweens players and the puck over d seconds, then runs end().
@@ -474,8 +543,9 @@ function stepScript(dt) {
   }
 }
 function act(move, right) {
-  const A = M.A, b = tune.beat, odds = { pass: ['passRight', 'passWrong'], deke: ['dekeRight', 'dekeWrong'], poke: ['pokeRight', 'pokeWrong'], save: ['saveRight', 'saveWrong'] };
+  const A = M.A, b = tune.beat, odds = { pass: ['passRight', 'passWrong'], deke: ['dekeRight', 'dekeWrong'], poke: ['pokeRight', 'pokeWrong'] };
   if (move === 'shoot') { beginShot(right); return; }
+  if (move === 'save') { beginGoalie(right); return; }
   const ok = rng() < tune[odds[move][right ? 0 : 1]];
   const hold = a => () => { M.puck.holder = a; };
   if (move === 'pass') {
@@ -486,7 +556,7 @@ function act(move, right) {
     else run([
       { d: b, go() { sfx.stick(); puckTo(600, 300); mv(A.g2, 570, 302); mv(A.milan, 600, 430); }, end: hold(A.g2) },
       { d: b, go() { sfx.skate(); mv(A.g2, 900, 300); } },
-    ], () => result('INTERCEPTED!', 'A Grinch grabbed the pass', false));
+    ], () => result(T('intercepted'), T('interceptedSub'), false));
   } else if (move === 'deke') {
     if (ok) run([
       { d: b, go() { sfx.skate(); mv(A.milan, 820, 485); mv(A.g1, 780, 420); } },
@@ -495,33 +565,22 @@ function act(move, right) {
     else run([
       { d: b * 0.8, go() { sfx.skate(); mv(A.milan, 780, 430); mv(A.g1, 800, 420); }, end() { sfx.stick(); M.puck.holder = A.g1; } },
       { d: b, go() { mv(A.g1, 1000, 360); mv(A.milan, 760, 450); } },
-    ], () => result('STOLEN!', 'The Grinch took the puck', false));
+    ], () => result(T('stolen'), T('stolenSub'), false));
   } else if (move === 'poke') {
     if (ok) run([
       { d: b, go() { sfx.skate(); mv(A.g1, 650, 385); mv(A.milan, 600, 405); }, end() { sfx.stick(); M.puck.holder = A.milan; } },
       { d: b * 0.8, go() { mv(A.milan, 760, 430); mv(A.g1, 600, 340); } },
-    ], () => result('STOLEN!', 'Great poke-check, Milan!', true));
+    ], () => result(T('stolen'), T('pokeSub'), true));
     else run([
       { d: b, go() { sfx.skate(); mv(A.g1, 520, 330); mv(A.milan, 610, 440); } },
       { d: b * 0.8, go() { mv(A.g1, 380, 345); mv(A.milan, 520, 430); } },
     ], () => { M.move++; ask(); });
-  } else if (move === 'save') {
-    const ty = RINK.cy + ri(-28, 28);
-    if (ok) run([
-      { d: b * 0.4, go() { mv(A.g1, A.g1.x - 25, A.g1.y); } },
-      { d: b * 0.45, go() { sfx.stick(); puckTo(212, ty); mv(A.rod, 195, ty); }, end() { sfx.save(); } },
-      { d: b * 0.7, go() { puckTo(330, 225); } },
-    ], () => result('SAVE!', 'Rodrigo stops it!', true));
-    else run([
-      { d: b * 0.4, go() { mv(A.g1, A.g1.x - 25, A.g1.y); } },
-      { d: b * 0.45, go() { sfx.stick(); puckTo(NET_US - 18, ty); mv(A.rod, 195, ty > RINK.cy ? ty - 55 : ty + 55); } },
-    ], () => { M.score.them++; result('GRINCH GOAL', 'They scored. Get it back!', false, 'them'); });
   }
 }
 function beginShot(right) {
   M.view = 'shot'; M.phase = 'aim'; M.pt = 0;
   M.shot = { right, spot: -1, curve: 0, guess: -1, beat: false, saved: false, k: 0, dive: 0 };
-  say(right ? 'The goalie is dizzy! Pick a corner!' : 'Pick a corner and shoot!');
+  say(right ? T('dizzyPick') : T('shootSay'));
 }
 const NET = { top: 262, bot: 532 };
 /** The 4 corners: 0 top left, 1 top right, 2 low left, 3 low right. */
@@ -550,9 +609,35 @@ function swipeShot(sw) {
   for (const p of sw) { const d = ((p.x - a.x) * (z.y - a.y) - (p.y - a.y) * (z.x - a.x)) / len; if (Math.abs(d) > Math.abs(dev)) dev = d; }
   fire(spotAt(ax, ay), clamp(-dev / len * tune.curveGain, -1, 1));
 }
+// ---- Milan in goal: a Grinch shoots at one of the 4 corners; Milan taps a corner to save ----
+/** After the SAVE question. A right answer shows where the Grinch aims and slows his shot. */
+function beginGoalie(right) {
+  M.view = 'goalie'; M.phase = 'gwind'; M.pt = 0;
+  M.save = { right, target: Math.floor(rng() * 4), pick: -1, pickT: 0, k: 0, saved: false, stretch: false };
+  say(right ? T('gSaySeen') : T('gSayQuick'));
+}
+/** Milan moves to a corner: free to change during the wind-up, one try once the puck is flying. */
+function pickSave(i) {
+  const G = M.save;
+  if (G.pick === i || (M.phase === 'gfly' && G.pick >= 0)) return;
+  G.pick = i; G.pickT = clock.now(); sfx.skate();
+}
+function goalieInput(tap) {
+  if (tap && tap.y > 200 && tap.y < 620) pickSave(spotAt(tap.x, tap.y));
+  for (let i = 0; i < 4; i++) if (pressed('Digit' + (i + 1))) pickSave(i);
+}
+/** The puck arrives: right corner saves (bar a small slip); the corner next to it can be a stretch save. */
+function resolveSave() {
+  const G = M.save, t = G.target, p = G.pick, near = p >= 0 && ((p ^ t) === 1 || (p ^ t) === 2); // same row or same column
+  if (p === t) G.saved = rng() >= (G.right ? tune.gSlipRight : tune.gSlipWrong);
+  else if (near) G.saved = G.stretch = rng() < (G.right ? tune.gStretchRight : tune.gStretchWrong);
+  if (G.saved) { sfx.save(); confetti(640, 320, 50); result(T('save'), G.stretch ? T('stretch') : T('saveBy', T('gSaves')[p]), true); say(T('save')); }
+  else { M.score.them++; result(T('grinchGoal'), T('grinchGoalSub'), false, 'them'); }
+}
+
 function result(textS, sub, good, kind = '') {
   M.phase = 'result'; M.pt = 0; M.banner = { text: textS, sub, good };
-  if (kind === 'goal') { sfx.goal(); confetti(640, 300); say('Goal!'); }
+  if (kind === 'goal') { sfx.goal(); confetti(640, 300); say(T('goalSay')); }
   else if (kind === 'them') sfx.them();
   else if (good) { sfx.right(); }
 }
@@ -568,9 +653,10 @@ function endPossession() {
 function endMatch() {
   scene = 'end'; sceneT = 0;
   const win = M.score.us > M.score.them;
-  if (win) { trophies++; store.set('trophies', trophies); sfx.win(); confetti(640, 250, 160); say('You win the cup!'); }
-  else if (M.score.us === M.score.them) say('A tie! Great game!');
-  else say('The Grinches won this time. Try again!');
+  logMatch();
+  if (win) { trophies++; store.set('trophies', trophies); sfx.win(); confetti(640, 250, 160); say(T('winSay')); }
+  else if (M.score.us === M.score.them) say(T('tieSay'));
+  else say(T('loseSay'));
 }
 
 function updateMatch(dt) {
@@ -605,12 +691,23 @@ function updateMatch(dt) {
       S.dive = ease(clamp((M.pt - tune.diveDelay) / tune.diveTime, 0, 1));
       if (S.k >= 1) {
         S.dive = 1;
-        if (S.saved) { sfx.save(); result('SAVED!', SAVE_NAME[S.spot] + ' by the Grinch', false); }
+        if (S.saved) { sfx.save(); result(T('saved'), T('savedBy', T('saves')[S.spot]), false); }
         else {
           M.score.us++;
-          result('GOAL!!!', S.beat ? 'Too fast for the goalie!' : Math.abs(S.curve) > 0.3 ? 'What a curve!' : 'Milan scores!', true, 'goal');
+          result(T('goal'), S.beat ? T('tooFast') : Math.abs(S.curve) > 0.3 ? T('whatCurve') : T('milanScores'), true, 'goal');
         }
       }
+      break;
+    }
+    case 'gwind': // the Grinch winds up
+      goalieInput(tap);
+      if (M.pt >= (M.save.right ? tune.gWindRight : tune.gWindWrong)) { M.phase = 'gfly'; M.pt = 0; sfx.stick(); }
+      break;
+    case 'gfly': {
+      const G = M.save;
+      goalieInput(tap);
+      G.k = clamp(M.pt / (G.right ? tune.gFlightRight : tune.gFlightWrong), 0, 1);
+      if (G.k >= 1) resolveSave();
       break;
     }
     case 'result':
@@ -625,16 +722,16 @@ function drawScoreboard() {
   blob('#ffd600', () => ctx.roundRect(396, 11, 190, 38, 15), 0);
   blob('#7b2cbf', () => ctx.roundRect(694, 11, 190, 38, 15), 0);
   text('MILAN', 470, 31, 24, INK); text(String(M.score.us), 560, 31, 30, INK);
-  text(String(M.score.them), 720, 31, 30, '#fff'); text('GRINCHES', 795, 31, 22, '#c6ff5e');
+  text(String(M.score.them), 720, 31, 30, '#fff'); text(T('grinches'), 795, 31, 22, '#c6ff5e');
   text('-', 640, 30, 30, '#fff');
   drawHome(HOME.x, HOME.y); drawSpeaker(VOICE.x, VOICE.y, voiceOn);
 }
 function drawCard() {
-  const q = M.q, mv = MOVE[curMove()];
+  const q = M.q, m = curMove(), label = T('mv_' + m);
   blob('#ffffff', () => ctx.roundRect(260, 62, 760, 108, 24), 4);
   blob(M.side === 'us' ? '#ffd600' : '#ef5350', () => ctx.roundRect(276, 72, 170, 34, 14), 2);
-  text(mv.label, 361, 90, mv.label.length > 6 ? 20 : 24, INK);
-  text(mv.hint, 640, 157, 17, '#546e7a', 'center', false);
+  text(label, 361, 90, label.length > 6 ? 19 : 24, INK);
+  text(T('h_' + m), 640, 157, 17, '#546e7a', 'center', false);
   const done = M.phase === 'feedback';
   if (q.count) {
     text(q.text, 640, 88, 24, INK);
@@ -659,7 +756,7 @@ function drawAnswers() {
     if (done && i === M.pick && !isAns) { ctx.strokeStyle = '#c62828'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(r.x + 70, r.y + 30); ctx.lineTo(r.x + r.w - 70, r.y + r.h - 30); ctx.stroke(); }
   });
   if (done) {
-    const msg = M.right ? 'YES!' : `It's ${M.q.ans}!`;
+    const msg = M.right ? T('yes') : T('itsShow', M.q.ans);
     textO(msg, 640, 540, 44, M.right ? '#a5ff9e' : '#fff59d');
   }
 }
@@ -668,13 +765,13 @@ function drawMoveChips() {
   list.forEach((m, i) => {
     const x = x0 + i * (w + gap), now = i === M.move, past = i < M.move;
     blob(now ? (M.side === 'us' ? '#ffd600' : '#ef5350') : past ? '#a5d6a7' : 'rgba(255,255,255,0.35)', () => ctx.roundRect(x, 600, w, 64, 24), 3);
-    text((past ? '✓ ' : '') + MOVE[m].label, x + w / 2, 633, 26, INK);
+    text((past ? '✓ ' : '') + T('mv_' + m), x + w / 2, 633, 26, INK);
     if (i < list.length - 1) text('▶', x + w + gap / 2, 633, 28, '#fff');
   });
 }
 function drawBanner(t, sub, good) {
   const s = 1 + Math.max(0, 0.25 - M.pt) * 2;
-  ctx.save(); ctx.translate(640, M.view === 'shot' ? 625 : 330); ctx.scale(s, s); // below the net on the shot screen
+  ctx.save(); ctx.translate(640, M.view !== 'rink' ? 625 : 330); ctx.scale(s, s); // below the net on the shot screen
   blob(good ? 'rgba(46,158,68,0.92)' : 'rgba(74,20,140,0.9)', () => ctx.roundRect(-360, -78, 720, 150, 40), 5);
   textO(t, 0, -20, 68, good ? '#ffd600' : '#fff');
   text(sub, 0, 40, 28, '#fff');
@@ -691,13 +788,14 @@ function drawRinkView() {
     ctx.strokeStyle = 'rgba(255,214,0,0.8)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(A.milan.x, A.milan.y, 34, 10, 0, 0, 7); ctx.stroke();
   }
 }
-function drawShotView() {
-  const S = M.shot, nh = tune.netHalf, L = 640 - nh, R = 640 + nh;
+/** Crowd, boards, ice and the net, seen from the shooter. cheer bounces the crowd; glow lights a spot in the net. */
+function drawArena(cheer, glow, rgb) {
+  const nh = tune.netHalf, L = 640 - nh, R = 640 + nh;
   const g = ctx.createLinearGradient(0, 0, 0, 220); g.addColorStop(0, '#0e1a3a'); g.addColorStop(1, '#2a3f7a');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, 220);
   for (let i = 0; i < 60; i++) { // the crowd
     const x = (i * 97) % 1300, y = 120 + (i % 4) * 22, c = ['#ffd600', '#7b2cbf', '#2e9e44', '#e53935', '#90caf9'][i % 5];
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + Math.sin(clock.now() * 4 + i) * (M.phase === 'result' && !S.saved ? 6 : 1.5), 11, 0, 7); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + Math.sin(clock.now() * 4 + i) * (cheer ? 6 : 1.5), 11, 0, 7); ctx.fill();
   }
   ctx.fillStyle = '#fafafa'; ctx.fillRect(0, 205, W, 40); ctx.fillStyle = '#ffd54f'; ctx.fillRect(0, 238, W, 8);
   ctx.fillStyle = '#eef7ff'; ctx.fillRect(0, 246, W, H - 246);
@@ -708,9 +806,13 @@ function drawShotView() {
   ctx.strokeStyle = 'rgba(120,130,160,0.55)'; ctx.lineWidth = 1.5;
   for (let x = L; x <= R; x += 24) { ctx.beginPath(); ctx.moveTo(x, NET.top); ctx.lineTo(x, NET.bot); ctx.stroke(); }
   for (let y = NET.top; y <= NET.bot; y += 24) { ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
-  if (M.phase === 'result' && !S.saved) { const T = spotXY(S.spot), gr = ctx.createRadialGradient(T.x, T.y, 4, T.x, T.y, 90); gr.addColorStop(0, 'rgba(255,214,0,0.8)'); gr.addColorStop(1, 'rgba(255,214,0,0)'); ctx.fillStyle = gr; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top); }
+  if (glow) { const gr = ctx.createRadialGradient(glow.x, glow.y, 4, glow.x, glow.y, 90); gr.addColorStop(0, `rgba(${rgb},0.8)`); gr.addColorStop(1, `rgba(${rgb},0)`); ctx.fillStyle = gr; ctx.fillRect(L, NET.top, nh * 2, NET.bot - NET.top); }
   ctx.strokeStyle = '#d32f2f'; ctx.lineWidth = 12; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(L, NET.bot); ctx.lineTo(L, NET.top); ctx.lineTo(R, NET.top); ctx.lineTo(R, NET.bot); ctx.stroke();
+}
+function drawShotView() {
+  const S = M.shot;
+  drawArena(M.phase === 'result' && !S.saved, M.phase === 'result' && !S.saved ? spotXY(S.spot) : null, '255,214,0');
   if (M.phase === 'aim') { // the 4 corners to aim at
     const pulse = Math.sin(clock.now() * 4) * 4;
     for (let i = 0; i < 4; i++) {
@@ -721,27 +823,27 @@ function drawShotView() {
   }
   // puck: on Milan's stick, in flight (bowing with its curve), or where it ended
   const pk = k => {
-    const T = spotXY(S.spot);
-    return { x: lerp(640, T.x, k) + S.curve * tune.bulgePx * 4 * k * (1 - k), y: lerp(668, T.y, k) - Math.sin(Math.PI * k) * 30, s: lerp(2.4, 1.4, k) };
+    const SP = spotXY(S.spot);
+    return { x: lerp(640, SP.x, k) + S.curve * tune.bulgePx * 4 * k * (1 - k), y: lerp(668, SP.y, k) - Math.sin(Math.PI * k) * 30, s: lerp(2.4, 1.4, k) };
   };
   let P = { x: 640, y: 668, s: 2.4 };
   if (M.phase !== 'aim') {
     P = pk(M.phase === 'fly' ? S.k : 1);
     if (M.phase === 'result' && S.saved) { // caught in the glove, knocked aside by the blocker, or dropped off a pad
-      const T = spotXY(S.spot);
-      P = S.spot === 1 ? null : S.spot === 0 ? { x: T.x - 150, y: T.y + 40, s: 1.5 } : { x: T.x + (T.x > 640 ? -60 : 60), y: NET.bot + 60, s: 1.7 };
+      const SP = spotXY(S.spot);
+      P = S.spot === 1 ? null : S.spot === 0 ? { x: SP.x - 150, y: SP.y + 40, s: 1.5 } : { x: SP.x + (SP.x > 640 ? -60 : 60), y: NET.bot + 60, s: 1.7 };
     }
   }
   const inNet = M.phase === 'result' && !S.saved;
   if (inNet) drawPuck(P.x, P.y, P.s); // behind the goalie, in the net
-  drawGoalie(S);
+  drawGoalie({ kit: KITS.grinchG, pose: S.guess, d: S.guess < 0 ? 0 : S.dive * (S.beat ? 0.75 : 1), dizzy: S.right && (S.guess < 0 || S.dive === 0) });
   if (M.phase === 'fly' && Math.abs(S.curve) > 0.12) { // the spin: a fading yellow trail
     for (let j = 5; j >= 1; j--) {
       const q = pk(Math.max(0, S.k - j * 0.045));
       ctx.globalAlpha = 0.5 - j * 0.08; ctx.fillStyle = '#ffd600'; ctx.beginPath(); ctx.ellipse(q.x, q.y, 10 * q.s, 5.5 * q.s, 0, 0, 7); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    if (Math.abs(S.curve) > 0.3) textO('CURVE!', P.x + (S.curve > 0 ? 70 : -70), P.y - 30, 30, '#ffd600');
+    if (Math.abs(S.curve) > 0.3) textO(T('curve'), P.x + (S.curve > 0 ? 70 : -70), P.y - 30, 30, '#ffd600');
   }
   if (M.phase === 'aim') { // Milan's stick blade, yellow tape
     ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(700, 684); ctx.lineTo(900, 600); ctx.stroke();
@@ -750,23 +852,22 @@ function drawShotView() {
   }
   if (!inNet && P) drawPuck(P.x, P.y, P.s);
   if (M.phase === 'aim') {
-    textO(S.right ? 'The goalie is dizzy! Pick a corner!' : 'Pick a corner!', 640, 110, 38, S.right ? '#a5ff9e' : '#fff');
-    textO('Tap a corner, or swipe with a bend to curve the puck', 640, 160, 24, '#fff');
+    textO(S.right ? T('dizzyPick') : T('pick'), 640, 110, 38, S.right ? '#a5ff9e' : '#fff');
+    textO(T('pickTip'), 640, 160, 24, '#fff');
   }
 }
 /** Which save the goalie makes on each corner (screen left is his blocker side, right his glove). */
-const SAVE_NAME = ['Blocker save', 'Glove save', 'Pad save', 'Pad save'];
-/** The Grinch goalie, facing Milan. He stands still until the shot, then makes a hockey save toward
- *  the corner he guessed: blocker (top left), glove (top right) or a pad kicked out (low corners).
- *  When the shot beats him in his own corner, he gets there a little short. */
-function drawGoalie(S) {
-  const K = KITS.grinchG, g = S.guess, d = g < 0 ? 0 : S.dive * (S.beat ? 0.75 : 1);
-  const T = g < 0 ? null : spotXY(g), side = g % 2 ? 1 : -1, low = g >= 2;
+/** A goalie facing the shooter (the Grinch on Milan's shots, Milan on theirs). He stands still with
+ *  pose -1, else makes a hockey save toward that corner, d of the way (0-1): blocker (top left),
+ *  glove (top right) or a pad kicked out (low corners). */
+function drawGoalie(o) {
+  const K = o.kit, g = o.pose, d = g < 0 ? 0 : o.d;
+  const SP = g < 0 ? null : spotXY(g), side = g % 2 ? 1 : -1, low = g >= 2;
   const lean = g < 0 ? 0 : side * 22 * d, cx = 640 + lean, B = NET.bot;
   // leg pads: each stands upright; the pad on a low shot's side kicks out flat toward that corner
   const pad = (s) => {
     const kick = low && s === side ? d : 0;
-    const hx = lerp(640 + s * 38, T ? T.x + s * -20 : 640, kick), hy = lerp(B - 75, B - 40, kick);
+    const hx = lerp(640 + s * 38, SP ? SP.x + s * -20 : 640, kick), hy = lerp(B - 75, B - 40, kick);
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(s * 1.35 * kick);
     blob('#fafafa', () => ctx.roundRect(-28, -75, 56, 150, 18), 4);
     ctx.fillStyle = K.jersey; ctx.fillRect(-26, -40, 52, 12); ctx.fillRect(-26, 20, 52, 12);
@@ -776,8 +877,8 @@ function drawGoalie(S) {
   pad(-1); pad(1);
   // hands: blocker (screen left) and glove (screen right), reaching for the top corners
   const rest = { bl: { x: cx - 100, y: B - 175 }, gl: { x: cx + 100, y: B - 175 } };
-  const bl = g === 0 ? { x: lerp(rest.bl.x, T.x + 10, d), y: lerp(rest.bl.y, T.y, d) } : rest.bl;
-  const gl = g === 1 ? { x: lerp(rest.gl.x, T.x - 10, d), y: lerp(rest.gl.y, T.y, d) } : rest.gl;
+  const bl = g === 0 ? { x: lerp(rest.bl.x, SP.x + 10, d), y: lerp(rest.bl.y, SP.y, d) } : rest.bl;
+  const gl = g === 1 ? { x: lerp(rest.gl.x, SP.x - 10, d), y: lerp(rest.gl.y, SP.y, d) } : rest.gl;
   // stick, from the blocker hand down to the blade between the pads
   ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(bl.x, bl.y + 20); ctx.lineTo(cx - 20, B - 10); ctx.stroke();
   ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 9; ctx.stroke();
@@ -789,18 +890,57 @@ function drawGoalie(S) {
   }
   blob(K.jersey, () => ctx.roundRect(cx - 68, B - 250, 136, 118, 26), 4);
   ctx.fillStyle = K.dark; ctx.fillRect(cx - 66, B - 160, 132, 12);
-  textO('G', cx, B - 200, 46, K.numC, 'center', K.dark);
-  drawHead('grinch', cx, B - 282, 2.3, K, { face: 0, mask: true });
+  textO(K.num, cx, B - 200, 46, K.numC, 'center', K.dark);
+  drawHead(K.head, cx, B - 282, 2.3, K, { face: 0, mask: true });
   // blocker: a white board on the back of the hand
   blob('#fafafa', () => ctx.roundRect(bl.x - 30, bl.y - 38, 60, 76, 10), 4);
   ctx.fillStyle = K.jersey; ctx.fillRect(bl.x - 26, bl.y - 8, 52, 10);
   // glove: a big catching mitt
   blob('#fafafa', () => ctx.ellipse(gl.x, gl.y, 38, 42, 0, 0, 7), 4);
   blob(K.jersey, () => ctx.ellipse(gl.x, gl.y + 4, 22, 26, 0, 0, 7), 3);
-  if (S.right && d === 0) drawDizzy(cx, B - 345, 2.2);
+  if (o.dizzy) drawDizzy(cx, B - 345, 2.2);
+}
+/** Milan's net, seen from the Grinch shooter: Milan in goal, the 4 corners, the hint, the puck. */
+function drawGoalieView() {
+  const G = M.save, res = M.phase === 'result', tg = spotXY(G.target);
+  drawArena(false, res && !G.saved ? tg : null, '239,83,80');
+  if (!res) { // the corners Milan can cover; his pick is filled in
+    for (let i = 0; i < 4; i++) {
+      const p = spotXY(i), on = i === G.pick;
+      ctx.fillStyle = on ? 'rgba(255,214,0,0.45)' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(p.x, p.y, 40, 0, 7); ctx.fill();
+      ctx.setLineDash([10, 8]); ctx.strokeStyle = on ? '#e6a800' : 'rgba(80,100,140,0.8)'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  const hint = G.right && M.phase === 'gwind' && M.pt > tune.gHintAt;
+  if (hint) { // the right answer's reward: where he is aiming
+    const pulse = 0.5 + Math.sin(clock.now() * 10) * 0.5;
+    ctx.setLineDash([14, 10]); ctx.strokeStyle = `rgba(229,57,53,${0.5 + pulse * 0.4})`; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(640, 660); ctx.lineTo(tg.x, tg.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(tg.x, tg.y, 46 + pulse * 8, 0, 7); ctx.stroke();
+    textO(T('gAim'), tg.x, tg.y - 72, 28, '#ffcdd2', 'center', '#7f0000');
+  }
+  // the puck: on the Grinch's stick, flying, then in the net or stopped
+  let P = { x: 640, y: 668, s: 2.4 };
+  if (M.phase === 'gfly' || res) {
+    const k = M.phase === 'gfly' ? G.k : 1;
+    P = { x: lerp(640, tg.x, k), y: lerp(668, tg.y, k) - Math.sin(Math.PI * k) * 30, s: lerp(2.4, 1.4, k) };
+    if (res && G.saved) P = G.pick === 1 && !G.stretch ? null : { x: tg.x + (tg.x > 640 ? 130 : -130), y: NET.bot + 55, s: 1.6 }; // caught, or knocked away
+  }
+  const inNet = res && !G.saved;
+  if (inNet) drawPuck(P.x, P.y, P.s);
+  drawGoalie({ kit: KITS.milanG, pose: G.pick, d: G.pick < 0 ? 0 : ease(clamp((clock.now() - G.pickT) / 0.18, 0, 1)) });
+  if (M.phase === 'gwind') { // the Grinch's stick, purple tape, rocking as he winds up
+    const w = Math.sin(clock.now() * 9) * 10;
+    ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.beginPath(); ctx.moveTo(574 + w, 684); ctx.lineTo(380 + w, 590); ctx.stroke();
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 14; ctx.stroke();
+    blob('#7b2cbf', () => ctx.roundRect(570 + w, 672, 104, 26, 8), 3);
+    P.x += w * 0.3;
+  }
+  if (!inNet && P) drawPuck(P.x, P.y, P.s);
+  if (!res) textO(G.right ? T('gWatch') : T('gQuick'), 640, 120, 36, G.right ? '#a5ff9e' : '#fff');
 }
 function drawMatch() {
-  if (M.view === 'shot') drawShotView(); else drawRinkView();
+  if (M.view === 'shot') drawShotView(); else if (M.view === 'goalie') drawGoalieView(); else drawRinkView();
   drawScoreboard();
   if (M.phase === 'intro') drawBanner(M.introText, M.introSub, M.side === 'us');
   if (M.view === 'rink' && (M.phase === 'ask' || M.phase === 'feedback')) { drawCard(); drawAnswers(); }
@@ -809,7 +949,7 @@ function drawMatch() {
 }
 
 // ---- Title and end screens ------------------------------------------------------------------
-const LVL = LEVELS.map((_, i) => ({ x: 179 + i * 188, y: 262, w: 170, h: 110 }));
+const LVL = [0, 1, 2, 3, 4].map(i => ({ x: 179 + i * 188, y: 262, w: 170, h: 110 }));
 const PLAY = { x: 690, y: 412, w: 280, h: 96 }, VOICE_BTN = { x: 310, y: 420, w: 330, h: 80 };
 const AGAIN = { x: 360, y: 560, w: 300, h: 96 }, MENU = { x: 700, y: 560, w: 220, h: 96 };
 function drawTitleBg() {
@@ -819,30 +959,53 @@ function drawTitleBg() {
 }
 function drawCredits(y) {
   drawHead('elf', 465, y, 1.2, KITS.pedro, { face: -1 }); drawHead('elf', 815, y, 1.2, KITS.rodrigo, { face: 1 });
-  text('Made by Pedro & Rodrigo', 640, y + 4, 24, '#1b1b2f');
+  text(T('madeBy'), 640, y + 4, 24, '#1b1b2f');
 }
 function begin() { startAudio(); scene = 'title'; sfx.tap(); }
 function drawStart() {
   drawTitleBg();
   textO('ELF HOCKEY', 640, 210, 110, '#ffd600');
-  text('Milan vs the Grinches', 640, 300, 36, '#fff');
+  text(T('vs'), 640, 300, 36, '#fff');
   drawPlayer({ kit: KITS.milan, x: 330, y: 610, face: 1 }, 1.6); drawPlayer({ kit: KITS.grinch, x: 950, y: 610, face: -1 }, 1.6);
   const a = 0.6 + Math.sin(clock.now() * 4) * 0.4;
-  ctx.globalAlpha = a; textO('TAP TO START', 640, 440, 52, '#fff'); ctx.globalAlpha = 1;
+  ctx.globalAlpha = a; textO(T('tapStart'), 640, 440, 52, '#fff'); ctx.globalAlpha = 1;
 }
 function drawTitle() {
   drawTitleBg();
   textO('ELF HOCKEY', 640, 82, 84, '#ffd600');
-  text('Milan vs the Grinches · every move is a maths question', 640, 150, 26, '#d6e4ff');
-  text('Maths level', 640, 225, 30, '#fff');
-  LVL.forEach((r, i) => button(r, LEVELS[i].name, i === level ? '#ffd600' : '#d6e4ff', 30, LEVELS[i].ex));
+  text(T('subtitle'), 640, 150, 26, '#d6e4ff');
+  text(T('mathsLevel'), 640, 225, 30, '#fff');
+  LVL.forEach((r, i) => button(r, T('levels')[i], i === level ? '#ffd600' : '#d6e4ff', 30, LEVEL_EX[i] || T('count')));
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; const s = LVL[level]; ctx.beginPath(); ctx.roundRect(s.x - 7, s.y - 7, s.w + 14, s.h + 14, 30); ctx.stroke();
-  button(VOICE_BTN, voiceOn ? 'Voice: ON' : 'Voice: OFF', voiceOn ? '#a5d6a7' : '#cfd8dc', 32);
+  button(VOICE_BTN, voiceOn ? T('voiceOn') : T('voiceOff'), voiceOn ? '#a5d6a7' : '#cfd8dc', 32);
   drawSpeaker(VOICE_BTN.x + 46, VOICE_BTN.y + 40, voiceOn, 22);
-  button(PLAY, 'PLAY!', '#ffd600', 52);
+  button(PLAY, T('play'), '#ffd600', 52);
   drawTrophy(1080, 470, 1.1); text(`× ${trophies}`, 1150, 455, 36, '#fff', 'left');
   drawPlayer({ kit: KITS.milan, x: 120, y: 560, face: 1 }, 1.4);
   drawCredits(640);
+  drawFlag(FLAG_EN, 'en', lang === 'en'); drawFlag(FLAG_FR, 'fr', lang === 'fr');
+  button(PARENTS, T('parents'), '#d6e4ff', 24);
+}
+const FLAG_EN = { x: 1070, y: 16, w: 84, h: 56 }, FLAG_FR = { x: 1176, y: 16, w: 84, h: 56 };
+const PARENTS = { x: 1090, y: 628, w: 160, h: 58 };
+/** A flag button: a simple Union Jack for English, the tricolour for French. */
+function drawFlag(r, code, sel) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 8); ctx.clip();
+  if (code === 'fr') {
+    const w = r.w / 3;
+    ctx.fillStyle = '#0055a4'; ctx.fillRect(r.x, r.y, w, r.h); ctx.fillStyle = '#fff'; ctx.fillRect(r.x + w, r.y, w, r.h);
+    ctx.fillStyle = '#ef4135'; ctx.fillRect(r.x + 2 * w, r.y, w + 1, r.h);
+  } else {
+    const x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    ctx.fillStyle = '#012169'; ctx.fillRect(x0, y0, r.w, r.h);
+    const lines = (pts, c, lw) => { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); for (const [a, b, c2, d] of pts) { ctx.moveTo(a, b); ctx.lineTo(c2, d); } ctx.stroke(); };
+    const diag = [[x0, y0, x1, y1], [x1, y0, x0, y1]], cross = [[cx, y0, cx, y1], [x0, cy, x1, cy]];
+    lines(diag, '#fff', r.h * 0.2); lines(diag, '#c8102e', r.h * 0.07);
+    lines(cross, '#fff', r.h * 0.34); lines(cross, '#c8102e', r.h * 0.2);
+  }
+  if (!sel) { ctx.fillStyle = 'rgba(14,26,58,0.5)'; ctx.fillRect(r.x, r.y, r.w, r.h); }
+  ctx.restore();
+  ctx.lineWidth = sel ? 6 : 3; ctx.strokeStyle = sel ? '#ffd600' : INK; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 8); ctx.stroke();
 }
 function updateTitle() {
   const tap = taps.shift();
@@ -850,24 +1013,26 @@ function updateTitle() {
   if (pressed('KeyM')) setMuted(!muted);
   if (pressed('Enter') || pressed('Space')) { sfx.tap(); newMatch(); return; }
   if (!tap) return;
-  LVL.forEach((r, i) => { if (inR(r, tap)) { level = i; store.set('level', level); sfx.tap(); say(`${LEVELS[i].name} level`); } });
-  if (inR(VOICE_BTN, tap)) { voiceOn = !voiceOn; store.set('voice', voiceOn); sfx.tap(); if (voiceOn) say('Voice on'); else if (synth) synth.cancel(); }
+  LVL.forEach((r, i) => { if (inR(r, tap)) { level = i; store.set('level', level); sfx.tap(); say(T('levelSay', T('levels')[i])); } });
+  if (inR(VOICE_BTN, tap)) { voiceOn = !voiceOn; store.set('voice', voiceOn); sfx.tap(); if (voiceOn) say(T('voiceSay')); else if (synth) synth.cancel(); }
   if (inR(PLAY, tap)) { sfx.tap(); newMatch(); }
+  for (const [r, l] of [[FLAG_EN, 'en'], [FLAG_FR, 'fr']]) if (inR(r, tap)) { sfx.tap(); setLang(l); say(T('langSay')); }
+  if (inR(PARENTS, tap)) { sfx.tap(); location.href = 'parent.html'; }
 }
 function drawEnd() {
   drawTitleBg();
   const us = M.score.us, them = M.score.them, win = us > them, tie = us === them;
-  textO('FINAL SCORE', 640, 70, 50, '#fff');
+  textO(T('final'), 640, 70, 50, '#fff');
   blob('#ffd600', () => ctx.roundRect(300, 110, 300, 110, 30), 4); blob('#7b2cbf', () => ctx.roundRect(680, 110, 300, 110, 30), 4);
   text('MILAN', 450, 140, 30, INK); text(String(us), 450, 192, 56, INK);
-  text('GRINCHES', 830, 140, 30, '#c6ff5e'); text(String(them), 830, 192, 56, '#fff');
-  textO(win ? 'MILAN WINS THE CUP!' : tie ? 'A TIE! GREAT GAME!' : 'The Grinches won this time!', 640, 270, win ? 54 : 42, win ? '#ffd600' : '#fff');
+  text(T('grinches'), 830, 140, 30, '#c6ff5e'); text(String(them), 830, 192, 56, '#fff');
+  textO(win ? T('win') : tie ? T('tie') : T('lose'), 640, 270, win ? 50 : 42, win ? '#ffd600' : '#fff');
   if (win) drawTrophy(640, 400, 2);
   else drawPlayer({ kit: KITS.grinch, x: 640, y: 460, face: 1 }, 1.4);
   const st = M.stats, n = st.total ? Math.max(1, Math.round(st.right / st.total * 5)) : 0;
   for (let i = 0; i < 5; i++) drawStar(470 + i * 65, 495, 24, i < n ? '#ffd600' : 'rgba(255,255,255,0.3)');
-  textO(`${st.right} right answers out of ${st.total}`, 640, 535, 28, '#fff');
-  button(AGAIN, 'PLAY AGAIN', '#ffd600', 40); button(MENU, 'MENU', '#d6e4ff', 40);
+  textO(T('rightOf', st.right, st.total), 640, 535, 28, '#fff');
+  button(AGAIN, T('again'), '#ffd600', 40); button(MENU, T('menu'), '#d6e4ff', 40);
 }
 function updateEnd(dt) {
   sceneT += dt;

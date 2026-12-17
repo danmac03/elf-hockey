@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Elf Hockey parent dashboard: reads the answers the game keeps on this device. Nothing is sent anywhere. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1a3a">
+<link rel="icon" href="icon-192.png">
+<title>Elf Hockey · Parents</title>
+<style>
+  :root { --ink: #1b1b2f; --muted: #5b6478; --line: #e3e7ef; --good: #2e9e44; --mid: #e6a800; --bad: #d9534f; --bg: #f5f7fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Trebuchet MS", Verdana, sans-serif; }
+  header { background: #0e1a3a; color: #fff; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 24px; } header h1 span { color: #ffd600; }
+  header a { color: #0e1a3a; background: #ffd600; padding: 8px 18px; border-radius: 20px; font-weight: bold; text-decoration: none; }
+  main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+  h2 { margin: 0 0 4px; font-size: 19px; } .sub { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card b { display: block; font-size: 28px; } .card small { color: var(--muted); }
+  .tips li { margin: 0 0 10px; } .tips b { color: #0e1a3a; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: normal; font-size: 13px; }
+  .bar { position: relative; height: 14px; background: #eef1f6; border-radius: 7px; min-width: 120px; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .days { display: flex; align-items: flex-end; gap: 6px; height: 140px; padding-top: 10px; }
+  .day { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 11px; color: var(--muted); }
+  .day i { width: 100%; max-width: 34px; border-radius: 5px 5px 0 0; background: #90caf9; display: block; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .fact { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .fact b { font-size: 20px; } .fact small { display: block; color: var(--muted); }
+  .empty { color: var(--muted); font-style: italic; }
+  .advice { border-left: 5px solid #ffd600; background: #fffbe6; padding: 12px 14px; border-radius: 8px; margin: 0 0 10px; }
+  button { font: inherit; border: 1px solid #c9ced8; background: #fff; border-radius: 18px; padding: 7px 16px; cursor: pointer; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<header><h1>Elf Hockey · <span>Parent dashboard</span></h1><a href="./">Back to the game</a></header>
+<main id="app"><p class="empty">Loading…</p></main>
+<script src="parent.js?v=20261216224106"></script>
+</body>
+</html>

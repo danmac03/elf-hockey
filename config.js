@@ -22,12 +22,22 @@ window.CONFIG = {
   passWrong: { value: 0.45, min: 0, max: 1, step: 0.05 },
   dekeRight: { value: 0.9, min: 0, max: 1, step: 0.05 },
   dekeWrong: { value: 0.4, min: 0, max: 1, step: 0.05 },
-  // Grinch goals per attack at 70% right is about (0.7*0.4+0.3*0.75) * (0.7*0.3+0.3*0.7) = 0.21,
-  // so about 1 Grinch goal a match: a little tension, and Milan still usually wins.
   pokeRight: { value: 0.6, min: 0, max: 1, step: 0.05 },      // steal the Grinches' puck
   pokeWrong: { value: 0.25, min: 0, max: 1, step: 0.05 },
-  saveRight: { value: 0.7, min: 0, max: 1, step: 0.05 },      // Rodrigo stops the Grinch shot
-  saveWrong: { value: 0.3, min: 0, max: 1, step: 0.05 },
+
+  // --- Milan in goal (the SAVE move): the Grinch shoots at one of 4 corners, Milan taps one ---
+  // Right answer: a red line shows where he aims, from gHintAt seconds into the wind-up, and the
+  // puck is slower. Wrong answer: no hint, a quicker shot. The same corner saves (bar a slip); the
+  // corner next to it (same row or column) can be a stretch save.
+  gWindRight: { value: 2.2, min: 0.5, max: 5, step: 0.1 },      // seconds the Grinch winds up (right answer)
+  gWindWrong: { value: 1.4, min: 0.3, max: 5, step: 0.1 },      // ... (wrong answer)
+  gHintAt: { value: 0.5, min: 0, max: 3, step: 0.1 },           // seconds into the wind-up before the hint shows
+  gFlightRight: { value: 0.9, min: 0.2, max: 2, step: 0.05 },   // seconds the puck takes to the net (right answer)
+  gFlightWrong: { value: 0.5, min: 0.2, max: 2, step: 0.05 },
+  gSlipRight: { value: 0.05, min: 0, max: 1, step: 0.05 },      // right corner, but it still squeaks in
+  gSlipWrong: { value: 0.15, min: 0, max: 1, step: 0.05 },
+  gStretchRight: { value: 0.4, min: 0, max: 1, step: 0.05 },    // the corner next to it: stretch save chance
+  gStretchWrong: { value: 0.15, min: 0, max: 1, step: 0.05 },
 
   // --- Milan's shot (logical pixels; the screen is 1280 x 720) ---
   netHalf: { value: 270, min: 150, max: 400, step: 10 },      // half the width of the Grinch net on the shot screen
